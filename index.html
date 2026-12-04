@@ -366,6 +366,14 @@ h1 { font-size: 22px; font-weight: 800; letter-spacing: 0.5px; }
 .dl-wave-head .lbl { font-size: 13px; font-weight: 700; color: var(--text-muted); }
 .dl-wave-head .total { font-size: 17px; font-weight: 800; color: var(--text); }
 .dl-wave-head .pct { margin-left: auto; font-size: 13px; color: var(--text-dim); }
+/* 波次倍率：紧跟血量，弱化处理（细边框 + 次要色），不跟加粗的血量抢注意力 */
+.dl-wave-head .wmul {
+  font-size: 11.5px; font-weight: 600; color: var(--text-muted);
+  border: 1px solid var(--border); border-radius: 5px;
+  padding: 0 6px; line-height: 17px; white-space: nowrap;
+  letter-spacing: 0.2px;
+}
+.dl-wave-head .wmul b { font-weight: 700; color: var(--text-dim); }
 
 /* 波次算法说明：只用于口径复杂的玩法（虚构叙事） */
 .dl-rule {
@@ -453,9 +461,8 @@ table.dl-table {
   font-size: 10px; color: var(--text-dim); border: 1px dashed var(--border-strong); border-radius: 9px;
 }
 .mn-art.ph { display: grid; place-items: center; color: var(--text-dim); font-size: 16px; }
-/* 立绘右侧的两个角标：「×N」钉在立绘底边，「血量系数」浮在「韧性」与「×N」之间
-   （具体 top 由 placeBadges() 量出来，见下方 JS）。两者左边距相同，
-   正好对齐上面「弱点/韧性」那一列的左边缘。 */
+/* 立绘右下角只留「×N」数量角标（血量倍率已移到波次标题那一行）：
+   钉在立绘底边，左边距 = 立绘宽 + 列间距，正好对齐上面「弱点/韧性」那一列的左边缘。 */
 .mn-tag {
   position: absolute; left: calc(100% + var(--mn-gap, 9px));
   display: inline-flex; align-items: center; justify-content: center;
@@ -469,8 +476,7 @@ table.dl-table {
   border: 1px solid var(--dl-accent-line, rgba(56, 189, 248, 0.5));
 }
 .mn-tag.qty { bottom: 0; letter-spacing: 0; }
-.mn-tag.mul { top: 0; }
-.mn-info { min-width: 0; padding-bottom: 40px; }
+.mn-info { min-width: 0; padding-bottom: 22px; }
 .mn-name {
   font-size: 13px; font-weight: 700; line-height: 1.45; margin-bottom: 4px;
   word-break: break-word;
@@ -572,6 +578,22 @@ table.dl-table {
   color: var(--dl-accent, #38bdf8);
   border-color: rgba(148, 163, 184, 0.32);
 }
+/* 明细顶部的「测试服版本对比」横幅：只在右上角按钮打开且本期确实有变化时出现 */
+.dl-diff {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px;
+  margin: 0 0 10px; padding: 8px 12px;
+  font-size: 12px; color: var(--text-muted);
+  border: 1px dashed var(--dl-accent-line, var(--border-strong));
+  border-radius: 8px; background: var(--dl-accent-faint, rgba(148,163,184,.05));
+}
+.dl-diff .tag {
+  font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 4px;
+  color: var(--dl-accent, var(--accent)); background: var(--dl-accent-soft, rgba(56,189,248,.18));
+}
+.dl-diff b { color: var(--text); font-variant-numeric: tabular-nums; }
+.dl-diff .up { color: var(--warn); font-weight: 700; }
+.dl-diff .down { color: #16a34a; font-weight: 700; }
+
 .dl-loading, .dl-error { padding: 30px 8px; text-align: center; color: var(--text-muted); font-size: 13px; }
 .dl-error { color: var(--warn); }
 
@@ -836,6 +858,7 @@ footer a { color: var(--text-muted); }
       <span class="meta-chip">正式服 <b id="meta-live">—</b></span>
       <span class="meta-chip">更新于 <b id="meta-date">—</b></span>
       <button class="btn" id="btn-test" title="显示/隐藏测试服（未上线版本）数据">仅正式服</button>
+      <button class="btn" id="btn-diff" title="标注测试服这一版相对上一版数据包的变化" hidden>测试服改动</button>
       <button class="btn" id="btn-theme" title="切换日间/夜间模式">日间</button>
       <button class="btn btn-primary" id="btn-export">导出高清图</button>
     </div>
@@ -934,7 +957,7 @@ footer a { color: var(--text-muted); }
 <!-- 数据文件的版本号查询串用于破除浏览器缓存：数据定期抓取更新，
      若沿用固定的 URL，访问者可能长时间看到旧数据（早期因此出现过
      「虚构/末日版本号显示成 s 开头」的假象）。每次重新抓取后请同步更新此处的日期。 -->
-<script src="data/health_data.js?v=202612041921"></script>
+<script src="data/health_data.js?v=202612041937"></script>
 <script>
 (function () {
   "use strict";
@@ -949,6 +972,33 @@ footer a { color: var(--text-muted); }
   const TEST_VERSIONS = new Set((((DATA.meta || {}).testVersions) || []).map(String));
   let showTest = false;
   try { showTest = localStorage.getItem("hsr-test") === "1"; } catch (e) { /* 隐私模式忽略 */ }
+
+  // ---------- 测试服版本改动（默认关闭，右上角按钮切换） ----------
+  // 数据由 scraper 写入 meta.testDiff：拿当前数据包跟「上一个不同的数据包」比，
+  // 只比测试服那一版（如 4.8）的关键数值。首次运行没有上一版，就没有这个字段。
+  const TEST_DIFF = (DATA.meta || {}).testDiff || null;
+  let showDiff = false;
+  try { showDiff = localStorage.getItem("hsr-diff") === "1"; } catch (e) { /* 隐私模式忽略 */ }
+
+  function diffItem(key, sub) {
+    if (!showDiff || !TEST_DIFF || !TEST_DIFF.changes) return null;
+    const k = key === "divergentArbitration" ? key + "." + sub : key + ".hp";
+    const it = TEST_DIFF.changes[k];
+    return it ? Object.assign({}, it, {
+      version: TEST_DIFF.version, from: TEST_DIFF.from, to: TEST_DIFF.to,
+    }) : null;
+  }
+
+  function syncDiffButton() {
+    const b = document.getElementById("btn-diff");
+    if (!b) return;
+    if (!TEST_DIFF) { b.hidden = true; return; }   // 还没有对比基线（首次上线）就不显示按钮
+    b.hidden = false;
+    b.classList.toggle("btn-on", showDiff);
+    b.title = "测试服 " + TEST_DIFF.version + "：与上一版数据包 " + TEST_DIFF.from + " 对比，点击"
+      + (showDiff ? "关闭" : "显示") + "改动标注"
+      + (showTest ? "" : "（当前只显示正式服，点击会一并打开「含测试服」）");
+  }
 
   // 所有渲染都从这里取数据，别再直接读 DATA[key].data —— 否则开关会漏掉某几处
   function modeData(key) {
@@ -1343,30 +1393,54 @@ footer a { color: var(--text-muted); }
     }
     const single = draw.length === 1;
 
+    // 测试服那一版相对上一数据包的改动：只在「含测试服」+「测试服改动」都打开、
+    // 且最后一个点确实是测试服版本时才标，避免误标正式服的最后一期
+    const lastItem = arr[arr.length - 1] || {};
+    const diffReady = showDiff && showTest && TEST_VERSIONS.has(String(lastItem.version));
+    const xl = xLabels(arr);
+
     const series = draw.map(s => {
+      const vals = hpValues(arr, s.key);
+      const di = diffReady ? diffItem(mode.key, s.key) : null;
+      const markPt = (di && vals.length) ? {
+        silent: true,
+        symbol: "circle", symbolSize: 15,
+        itemStyle: { color: "transparent", borderColor: s.color, borderWidth: 1.5 },
+        label: {
+          // 标注放在末点左侧而不是上方：末点基本都在右上角，放上方会顶到图表边缘被裁
+          show: true, position: "left", distance: 10,
+          formatter: "较 " + di.from + "  " + (di.pct > 0 ? "+" : "") + di.pct + "%",
+          color: s.color, fontSize: 10.5, fontWeight: 700,
+          backgroundColor: TIP_BG, borderColor: BORDER, borderWidth: 1,
+          padding: [3, 5], borderRadius: 4,
+        },
+        data: [{ coord: [xl[xl.length - 1], vals[vals.length - 1]] }],
+      } : null;
       if (single) {
         // 单条：视觉与普通玩法完全一致（2.5px + 面积），
         // 否则「三骑士」看起来比别的玩法更粗，像另一种状态。
         return {
-          id: s.id, name: s.name, type: "line", data: hpValues(arr, s.key),
+          id: s.id, name: s.name, type: "line", data: vals,
           smooth, symbol: "circle", symbolSize: 6,
           lineStyle: { width: 2.5, color: s.color },
           itemStyle: { color: s.color },
           areaStyle: { opacity: 0.14, color: s.color },
           emphasis: { focus: "series" },
+          ...(markPt ? { markPoint: markPt } : {}),
         };
       }
       const on = s.key === curKey;
       // 非高亮曲线不能压得太暗：0.22 时在深色底上几乎看不见
       //（实测像素数 679 vs 高亮 70470），0.42 既主次分明又仍可读。
       return {
-        id: s.id, name: s.name, type: "line", data: hpValues(arr, s.key),
+        id: s.id, name: s.name, type: "line", data: vals,
         smooth, symbol: "circle", symbolSize: on ? 7 : 4,
         lineStyle: { width: on ? 3.2 : 1.8, color: s.color, opacity: on ? 1 : 0.42 },
         itemStyle: { color: s.color, opacity: on ? 1 : 0.42 },
         areaStyle: on ? { opacity: 0.12, color: s.color } : { opacity: 0 },
         z: on ? 10 : 1,
         emphasis: { focus: "series" },
+        ...(markPt ? { markPoint: markPt } : {}),
       };
     });
 
@@ -1420,7 +1494,8 @@ footer a { color: var(--text-muted); }
         right: narrowMain ? 6 : 16,
         // 窄屏原来留 34px 是为了给浮层按钮让位；按钮改成独占一行后，
         // 这段空白只剩「给最高刻度留头顶」的作用，收到 26px 把高度还给曲线。
-        top: narrowMain ? 26 : 46,
+        // 开了「测试服改动」时，末点上方要放一行标注，顶部留白多加 18px，否则标签被裁
+        top: narrowMain ? (diffReady ? 44 : 26) : (diffReady ? 64 : 46),
         bottom: 4,
         containLabel: true,
       },
@@ -2247,17 +2322,12 @@ footer a { color: var(--text-muted); }
                    onerror="fallbackImg(this,'${ELEM_CDN}${k}.webp')">`;
     }).join("");
 
-    // 血量系数 = 精英组 × 该怪自己的 HPModifyRatio ×（1+波次加成），
-    // 也就是「单条血 = 基础血量 × 该系数」。同一波里不同怪可以不一样（狮鹫 1315% vs 勾魂使 950%）。
-    const hpMul = Number(m.hpMul || 0);
-    const mulTag = hpMul > 0
-      ? `<span class="mn-tag mul" title="血量系数：单条血 = 该怪基础血量 × 此系数（精英组 × 怪物自身倍率 × 波次加成）">${Math.round(hpMul * 100)}%</span>`
-      : "";
+    // 血量倍率是「波次级」的属性，已统一放到波次标题那一行；卡片上只留数量角标
     const qtyTag = `<span class="mn-tag qty" title="本波数量">×${m.count || 1}</span>`;
 
     let html = `<div class="mn">
       <div class="mn-hd">
-        <div class="mn-fig">${art}${mulTag}${qtyTag}</div>
+        <div class="mn-fig">${art}${qtyTag}</div>
         <div class="mn-info">
           <div class="mn-name">${name}${tags.join("")}</div>
           <div class="mn-attrs">
@@ -2381,28 +2451,6 @@ footer a { color: var(--text-muted); }
       .replace(/(\d+(?:\.\d+)?)(%?)/g, '<span class="hl">$1$2</span>');
   }
 
-  // 「血量系数」角标浮在「韧性」行与「×N」之间：取两者的中点，别用固定间距
-  // （名字换行、手机端字号变化时都会挤）。上下各留 2px 防贴边。
-  function placeBadges(root) {
-    const sc = root || document.getElementById("detail-body") || document;
-    sc.querySelectorAll(".mn").forEach(card => {
-      const mul = card.querySelector(".mn-tag.mul");
-      const qty = card.querySelector(".mn-tag.qty");
-      const fig = card.querySelector(".mn-fig");
-      if (!mul || !qty || !fig) return;
-      const attrs = card.querySelector(".mn-attrs");
-      const fr = fig.getBoundingClientRect();
-      const qr = qty.getBoundingClientRect();
-      const ar = attrs ? attrs.getBoundingClientRect() : null;
-      const h = mul.getBoundingClientRect().height || 18;
-      const topEdge = ar && ar.height ? ar.bottom : fr.top;
-      let y = (topEdge + qr.top) / 2 - h / 2;
-      y = Math.max(y, topEdge + 2);
-      y = Math.min(y, qr.top - h - 2);
-      mul.style.top = Math.round(y - fr.top) + "px";
-    });
-  }
-
   function debuffBlock(unit) {
     const list = unit.debuffs || [];
     if (!list.length) return "";
@@ -2422,6 +2470,7 @@ footer a { color: var(--text-muted); }
         <div class="dl-wave-head">
           <span class="lbl" title="${w.label}">波次 ${i + 1}</span>
           <span class="total">${fmt(w.hp)}</span>
+          ${w.mul ? `<span class="wmul" title="波次血量倍率 = 精英组倍率 × 波次加成（同波共用；单只血量还要再乘怪物自身的倍率，所以同波不同怪可以有差别）">倍率 <b>${Math.round(w.mul * 100)}%</b></span>` : ""}
           <span class="pct">${scope} ${pctOf(w.hp, unitTotal)}</span>
         </div>
         ${waveRuleNote(w)}
@@ -2429,7 +2478,11 @@ footer a { color: var(--text-muted); }
       </div>`).join("");
   }
 
+  // 最近一次打开的明细参数：右上角「测试服改动」开关切换后要原地重绘
+  let lastDetail = null;
+
   function renderDetail(mode, item, payload) {
+    lastDetail = { mode, item, payload };
     const titleEl = document.getElementById("detail-title");
     const subEl = document.getElementById("detail-sub");
     const body = document.getElementById("detail-body");
@@ -2487,7 +2540,17 @@ footer a { color: var(--text-muted); }
     modal.style.setProperty("--dl-accent-line", hexToRgba(accent, 0.5));
     modal.style.setProperty("--dl-accent-faint", hexToRgba(accent, 0.055));
 
-    body.innerHTML = groups.map(g => {
+    // 测试服改动横幅：只在开关打开、且看的正是测试服那一期、且这个指标确实变了时出现
+    const di = diffItem(mode.key, mode.subs ? (activeSubKey || defaultSub(mode)) : null);
+    const diffHtml = (di && String(item.version) === String(di.version)) ? `
+      <div class="dl-diff">
+        <span class="tag">测试服改动</span>
+        <span>数据包 <b>${di.from}</b> → <b>${di.to}</b></span>
+        <span>该指标 <b>${fmt(di.old)}</b> → <b>${fmt(di.new)}</b></span>
+        <span class="${di.pct >= 0 ? "up" : "down"}">${di.pct >= 0 ? "+" : ""}${di.pct}%</span>
+      </div>` : "";
+
+    body.innerHTML = diffHtml + groups.map(g => {
       const units = g.units || [];
       const multi = units.length > 1;   // 三骑士：组是集合，里面还有骑士 1/2/3
 
@@ -2515,7 +2578,7 @@ footer a { color: var(--text-muted); }
     }).join("");
 
     // 布局要等 DOM 落地、拿到真实容器宽度后才能判断；用 rAF 保证这一刻宽度已确定
-    requestAnimationFrame(() => { layoutCards(body); alignSubNumbers(body); placeBadges(body); });
+    requestAnimationFrame(() => { layoutCards(body); alignSubNumbers(body); });
   }
 
   async function openDetail(index) {
@@ -2639,7 +2702,6 @@ footer a { color: var(--text-muted); }
       const db = document.getElementById("detail-body");
       layoutCards(db);
       alignSubNumbers(db);
-      placeBadges(db);
     }
   }
 
@@ -2729,6 +2791,7 @@ footer a { color: var(--text-muted); }
     renderCompare();
     renderNormStats();
     syncThemeButton();
+    syncDiffButton();
     syncTestButton();
   }
 
@@ -2760,6 +2823,24 @@ footer a { color: var(--text-muted); }
     showTest = !showTest;
     try { localStorage.setItem("hsr-test", showTest ? "1" : "0"); } catch (e) { /* 隐私模式忽略 */ }
     renderAll();
+    // 切走测试服后，明细里那条「测试服改动」横幅就不该再留着
+    const mask = document.getElementById("detail-modal");
+    if (lastDetail && mask && !mask.hidden) renderDetail(lastDetail.mode, lastDetail.item, lastDetail.payload);
+  });
+
+  document.getElementById("btn-diff").addEventListener("click", () => {
+    // 只看正式服时点这个按钮什么也看不到，顺手把「含测试服」一起打开
+    if (!showTest) {
+      showTest = true;
+      try { localStorage.setItem("hsr-test", "1"); } catch (e) { /* 隐私模式忽略 */ }
+      renderAll();
+    }
+    showDiff = !showDiff;
+    try { localStorage.setItem("hsr-diff", showDiff ? "1" : "0"); } catch (e) { /* 隐私模式忽略 */ }
+    syncDiffButton();
+    renderMainChart();
+    const mask = document.getElementById("detail-modal");
+    if (lastDetail && mask && !mask.hidden) renderDetail(lastDetail.mode, lastDetail.item, lastDetail.payload);
   });
 })();
 </script>

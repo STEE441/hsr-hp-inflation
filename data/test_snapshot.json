@@ -1,0 +1,44 @@
+[
+ {
+  "package": "4.7.53",
+  "version": "4.8",
+  "at": "2026-11-25T22:36:15+0800",
+  "values": {
+   "chaosMemory": {
+    "hp": 125751417
+   },
+   "apocalypticShadow": {
+    "hp": 188230164
+   },
+   "pureFiction": {
+    "hp": 265910560
+   },
+   "divergentArbitration": {
+    "knights": 103839529,
+    "king": 137787083,
+    "kingAbyss": 711159137
+   }
+  }
+ },
+ {
+  "package": "4.7.55",
+  "version": "4.8",
+  "at": "2026-12-04T19:37:10+0800",
+  "values": {
+   "chaosMemory": {
+    "hp": 125751417
+   },
+   "apocalypticShadow": {
+    "hp": 197690947
+   },
+   "pureFiction": {
+    "hp": 281212126
+   },
+   "divergentArbitration": {
+    "knights": 105145379,
+    "king": 137787083,
+    "kingAbyss": 711159137
+   }
+  }
+ }
+]
