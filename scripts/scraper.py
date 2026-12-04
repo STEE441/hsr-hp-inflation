@@ -251,6 +251,18 @@ def build_lookup_tables(ver):
     }
 
 
+def wave_multiplier(elite_gid, bonus, tables, is_infinite=False):
+    """波次倍率：精英组 × (1 + 波次加成)。同一波里所有怪共用这个值。
+
+    注意它和「单只怪的血量系数」不是一个东西：单只还要再乘 child 的 HPModifyRatio
+    （同一波里按怪不同，如正阳狮鹫 1.384615）。波次倍率只用于波次标题上的标注。
+    """
+    r = tables["elite_map"].get(elite_gid)
+    if r is None and is_infinite:
+        r = tables["infinite_elite_map"].get(elite_gid)
+    return float(r or 1.0) * (1.0 + float(bonus or 0))
+
+
 def calc_monster_hp_parts(mid, elite_gid, hard_g, level, tables, is_infinite=False, infinite_bonus=0.0, invasion_level=0):
     """计算单个怪物的血量构成。
 
@@ -951,6 +963,7 @@ def event_total_hp(event, tables, is_infinite=False, detail=None):
             detail.append({
                 "label": f"波次 {wi}",
                 "hp": round(wave_total),
+                "mul": round(wave_multiplier(eg, 0, tables, is_infinite), 3),
                 "monsters": [
                     monster_entry(mid, a["hp"], a["inv"], tables, count=a["count"], parts=a["parts"])
                     for mid, a in agg.items()
@@ -1062,7 +1075,9 @@ def calc_pf_lane_hp(ev_list, inf_list, source, tables, detail=None):
 
         if detail is not None:
             detail.append({"label": f"波次 {i + 1}", "hp": round(wave_total),
-                           "rule": rule, "monsters": rows})
+                           "rule": rule,
+                           "mul": round(wave_multiplier(eg, bonus, tables, True), 3),
+                           "monsters": rows})
 
     return total
 
@@ -1254,6 +1269,7 @@ def peak_event_hp(event, inf_list, tables, detail=None):
                 detail.append({
                     "label": f"波次 {label}",
                     "hp": round(wave_total),
+                    "mul": round(wave_multiplier(eg, bonus, tables, True), 3),
                     "monsters": [
                         monster_entry(mid, a["hp"], a["inv"], tables, count=a["count"], parts=a["parts"])
                         for mid, a in agg.items()
@@ -1575,6 +1591,96 @@ def write_details(details_by_mode, out_path):
 # ---------------------------------------------------------------------------
 # 主流程
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# 测试服版本对比
+# ---------------------------------------------------------------------------
+TEST_SNAP_KEEP = 12     # 只留最近 12 个数据包的快照，够回溯又不至于让仓库变大
+
+
+def _test_values(result):
+    """取「测试服那一版」每个玩法的关键数值（对比用）。"""
+    vers = result["meta"].get("testVersions") or []
+    if not vers:
+        return {}
+    tv = vers[-1]
+    out = {}
+    for key in ("chaosMemory", "apocalypticShadow", "pureFiction", "divergentArbitration"):
+        for p in (result.get(key) or {}).get("data") or []:
+            if str(p.get("version")) != str(tv):
+                continue
+            if key == "divergentArbitration":
+                out[key] = {"knights": p.get("knights"), "king": p.get("king"),
+                            "kingAbyss": p.get("kingAbyss")}
+            else:
+                out[key] = {"hp": p.get("hp")}
+            break
+    return {"version": tv, "values": out}
+
+
+def build_test_diff(result, out_path):
+    """跟「上一个不同的数据包」比较测试服那一版的数值，结果写进 meta.testDiff。
+
+    数据包装机号每天都在变（4.7.53 → 4.7.54 → 4.7.55），但多数情况下数值没动；
+    只有真正变了才输出 changes。首次运行（没有上一个包）时返回 None，
+    前端拿不到 testDiff 就把按钮藏起来。
+    """
+    snap_path = os.path.join(os.path.dirname(os.path.abspath(out_path)), "test_snapshot.json")
+    cur_pkg = str(result["meta"].get("dataVersion") or "")
+    cur = _test_values(result)
+    if not cur or not cur_pkg:
+        return None
+
+    snaps = []
+    if os.path.exists(snap_path):
+        try:
+            with open(snap_path, encoding="utf-8") as f:
+                snaps = json.load(f) or []
+        except Exception:
+            snaps = []
+
+    prev = None
+    for rec in reversed(snaps):
+        if str(rec.get("package")) != cur_pkg:
+            prev = rec
+            break
+
+    diff = None
+    if prev:
+        changes = {}
+        for key, vals in (cur.get("values") or {}).items():
+            old = (prev.get("values") or {}).get(key) or {}
+            for field, new_v in vals.items():
+                old_v = old.get(field)
+                if old_v is None or new_v is None or old_v == new_v:
+                    continue
+                changes[f"{key}.{field}"] = {
+                    "old": old_v,
+                    "new": new_v,
+                    "pct": round((new_v - old_v) / old_v * 100, 2) if old_v else None,
+                }
+        if changes:
+            diff = {"version": cur["version"], "from": prev.get("package"),
+                    "to": cur_pkg, "changes": changes}
+
+    # 本次快照：同一个数据包只记一次（保留首次值作为下一包的基线）
+    if not any(str(r.get("package")) == cur_pkg for r in snaps):
+        snaps.append({"package": cur_pkg, "version": cur["version"],
+                      "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                      "values": cur["values"]})
+        snaps = snaps[-TEST_SNAP_KEEP:]
+        with open(snap_path, "w", encoding="utf-8") as f:
+            json.dump(snaps, f, ensure_ascii=False, indent=1)
+        print(f"  测试服快照: +{cur_pkg}（共 {len(snaps)} 条）")
+
+    if diff:
+        pct = ", ".join(f"{k} {v['pct']:+.2f}%" for k, v in list(diff["changes"].items())[:4])
+        print(f"  测试服对比: {diff['from']} → {diff['to']}，{len(diff['changes'])} 项变化（{pct}）")
+    else:
+        base = prev.get("package") if prev else "无"
+        print(f"  测试服对比: {cur_pkg} vs {base}：无变化或首跑")
+    return diff
+
+
 def main():
     global out_path_arg
     out_path_arg = sys.argv[1] if len(sys.argv) > 1 else "data/health_data.json"
@@ -1651,6 +1757,10 @@ def main():
     apply_monster_overrides(details_by_mode, result)
     # 版本级修正殿后：整体兜底，会覆盖上面的重算结果
     result = apply_overrides(result)
+
+    # ---- 测试服版本对比（拿当前包跟上一个不同的包比）----
+    print("\n测试服版本对比")
+    result["meta"]["testDiff"] = build_test_diff(result, out_path_arg)
 
     # ---- 明细一致性断言：任何一层对不上就一个文件都不写 ----
     # 放在写主数据之前，保证「有问题的数据不落地」。

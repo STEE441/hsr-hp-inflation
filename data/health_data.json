@@ -1,12 +1,34 @@
 {
   "meta": {
     "dataVersion": "4.7.55",
-    "generatedAt": "2026-12-04T19:21:16+0800",
+    "generatedAt": "2026-12-04T19:37:10+0800",
     "source": "https://hsr.nanoka.cc",
     "liveVersion": "4.7",
     "testVersions": [
       "4.8"
-    ]
+    ],
+    "testDiff": {
+      "version": "4.8",
+      "from": "4.7.53",
+      "to": "4.7.55",
+      "changes": {
+        "apocalypticShadow.hp": {
+          "old": 188230164,
+          "new": 197690947,
+          "pct": 5.03
+        },
+        "pureFiction.hp": {
+          "old": 265910560,
+          "new": 281212126,
+          "pct": 5.75
+        },
+        "divergentArbitration.knights": {
+          "old": 103839529,
+          "new": 105145379,
+          "pct": 1.26
+        }
+      }
+    }
   },
   "chaosMemory": {
     "name": "混沌回忆",
