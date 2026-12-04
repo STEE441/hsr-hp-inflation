@@ -303,11 +303,12 @@ def calc_monster_hp_parts(mid, elite_gid, hard_g, level, tables, is_infinite=Fal
     # 无限刷怪波次的血量加成：×(1 + param_list[1])（虚构叙事等玩法）
     unit *= 1.0 + float(infinite_bonus or 0)
 
-    # 「血量系数」= 精英组倍率 × 无限波次加成，也就是社区口径的那个 620%：
-    # 不含 HPBase（基数）、不含 child 的 HPModifyRatio（那是"这一条血占本体多少"），
-    # 也**不含** hard_ratio —— 那个是等级曲线（Lv100 就有 484 倍），
-    # 一并乘进去会变成 3005%，不是玩家理解的「血量系数」。
-    hp_mul = elite_ratio * (1.0 + float(infinite_bonus or 0))
+    # 「血量系数」= 精英组倍率 × 该怪自己的 HPModifyRatio ×（1 + 波次加成）。
+    # 必须带上 HPModifyRatio：同一波里它按怪不同（例：正阳狮鹫 402301001 = 1.384615，
+    # 同波的金人勾魂使 = 1.0），漏掉它就会把 1315% 的狮鹫显示成 950%
+    # （2026-12-04 用户对照其他网站指出）。
+    # 不含 hard_ratio —— 那是等级曲线（Lv100 就有 484 倍），乘进去会变成 3005%。
+    hp_mul = elite_ratio * hp_modify * (1.0 + float(infinite_bonus or 0))
 
     # Boss 多阶段：各阶段血条比例之和（PHASE_OVERRIDE 可覆盖上游配错的情况）
     ratios, phase1_scale = resolve_phases(key, mv)
@@ -475,18 +476,18 @@ def monster_name(mid, tables):
     return m.get("zh") or m.get("en") or ""
 
 
-def cumulative_round(values):
-    """按「累计取整」把一串小数变成整数，保证 Σ(结果) == round(Σ(原值))。
+def round_phases(values, total=None):
+    """把各阶段血量取整。
 
-    逐项独立 round 会在末位攒误差：三个阶段各带 .25 时，分别取整合计可能比
-    总量少 1，明细里「阶段相加 ≠ 单只血量」会被当成算错（用户就是要拿它对账）。
+    **逐阶段独立 round**，不能用累计取整：1 : 1 这种「两阶段本应完全相同」的配比，
+    累计取整会把 42,587,602.5 拆成 42,587,603 / 42,587,602（差 1），
+    和上游数据对不上（2026-12-04 用户截图指出，全站 56 只怪受影响）。
+
+    代价是 Σ(阶段) 可能与 round(Σ) 差 ±1，所以：
+      - 有贪饕条时，贪饕取「单只总量 − 阶段之和」，总数仍然严格自洽；
+      - 没有贪饕条时由调用方把「单只血量」改成阶段之和（见 monster_entry）。
     """
-    out, acc, prev = [], 0.0, 0
-    for v in values:
-        acc += float(v)
-        cur = int(round(acc))
-        out.append(cur - prev)
-        prev = cur
+    out = [int(round(float(v))) for v in values]
     return out
 
 
@@ -524,12 +525,11 @@ def monster_entry(mid, hp, invasion_level, tables, contribution=None, count=1, p
         ph = parts.get("phaseHp") or []
         if len(ph) > 1:
             entry["phases"] = len(ph)
-            entry["phaseHp"] = cumulative_round(ph)
+            entry["phaseHp"] = round_phases(ph)
         inv_hp = parts.get("invHp") or 0.0
         if inv_hp > 0:
             # 明细要能直接相加核对：让「各阶段之和 + 贪饕 = 单只总量」严格成立。
-            # 各阶段用累计取整（见 cumulative_round），贪饕条取「总量 − 阶段之和」的差额，
-            # 否则三处各自 round 会出现 ±1 的窟窿（如 112,452,872 + 25,334,210 ≠ 137,787,083）。
+            # 阶段逐项独立取整（见 round_phases），这里把 ±1 的差额全部丢给贪饕条。
             if len(ph) > 1:
                 entry["invHp"] = entry["hp"] - sum(entry["phaseHp"])
             else:
@@ -539,6 +539,10 @@ def monster_entry(mid, hp, invasion_level, tables, contribution=None, count=1, p
             aft = int(parts.get("invAfter") or 0)
             if aft and len(ph) > 1 and aft != len(ph):
                 entry["invAfter"] = aft
+        elif len(ph) > 1:
+            # 没有贪饕条可吸收差额：把「单只血量」改成阶段之和，
+            # 否则卡片上「血量」会比下面各阶段相加多/少 1（看不到对上会以为是算错）
+            entry["hp"] = sum(entry["phaseHp"])
 
         # 面板信息：等级 / 弱点 / 速度 / 韧性 / 立绘文件名（前端拼 nanoka 静态资源 URL）
         if parts.get("lv"):
