@@ -934,7 +934,7 @@ footer a { color: var(--text-muted); }
 <!-- 数据文件的版本号查询串用于破除浏览器缓存：数据定期抓取更新，
      若沿用固定的 URL，访问者可能长时间看到旧数据（早期因此出现过
      「虚构/末日版本号显示成 s 开头」的假象）。每次重新抓取后请同步更新此处的日期。 -->
-<script src="data/health_data.js?v=202611252236"></script>
+<script src="data/health_data.js?v=202612041921"></script>
 <script>
 (function () {
   "use strict";
@@ -2247,10 +2247,11 @@ footer a { color: var(--text-muted); }
                    onerror="fallbackImg(this,'${ELEM_CDN}${k}.webp')">`;
     }).join("");
 
-    // 血量系数：精英组 × 难度组 × 无限波次加成（620% 这种），数量角标在它下面
+    // 血量系数 = 精英组 × 该怪自己的 HPModifyRatio ×（1+波次加成），
+    // 也就是「单条血 = 基础血量 × 该系数」。同一波里不同怪可以不一样（狮鹫 1315% vs 勾魂使 950%）。
     const hpMul = Number(m.hpMul || 0);
     const mulTag = hpMul > 0
-      ? `<span class="mn-tag mul" title="血量系数：精英组 × 难度组 × 波次加成">${Math.round(hpMul * 100)}%</span>`
+      ? `<span class="mn-tag mul" title="血量系数：单条血 = 该怪基础血量 × 此系数（精英组 × 怪物自身倍率 × 波次加成）">${Math.round(hpMul * 100)}%</span>`
       : "";
     const qtyTag = `<span class="mn-tag qty" title="本波数量">×${m.count || 1}</span>`;
 
