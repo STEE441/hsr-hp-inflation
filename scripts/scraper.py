@@ -198,7 +198,14 @@ def detect_data_version():
     首页 data-url 指向的就是官方最新数据包（含正式服已开放的赛季）。
     正式服 / 未上线的区分交给 detect_live_versions() 依据 live_begin 判定，
     这里不再对包号做向下收敛（那样会丢掉最新一期正式服数据）。
+
+    环境变量 HSR_PACKAGE 可强制指定包号：只用来「补记漏抓的历史快照」
+    （CI 某天没跑时，拿旧包补一条基线），此时 main() 不会写任何数据文件。
     """
+    forced = os.environ.get("HSR_PACKAGE", "").strip()
+    if forced:
+        print(f"（HSR_PACKAGE={forced}：按指定数据包解析，仅补记快照）")
+        return forced
     html = fetch_text(f"{SITE}/maze/")
     m = re.search(r"/hsr/([\d.]+)/", html)
     if not m:
@@ -1597,13 +1604,50 @@ def write_details(details_by_mode, out_path):
 TEST_SNAP_KEEP = 12     # 只留最近 12 个数据包的快照，够回溯又不至于让仓库变大
 
 
-def _test_values(result):
-    """取「测试服那一版」每个玩法的关键数值（对比用）。"""
+def _pkg_tuple(pkg):
+    """'4.7.55' → (4, 7, 55)。用来按数字比大小，不能按字符串比（4.7.9 > 4.7.10）。"""
+    try:
+        return tuple(int(x) for x in str(pkg).split(".") if x.isdigit())
+    except Exception:
+        return (0,)
+
+
+def _flatten_units(mode_key, season):
+    """把某一期明细压平成「一只怪一条」的血量表，供跨数据包逐单位比对。
+
+    key 里不放赛季 ID：对比的两边都是同一玩法的测试服那一期，赛季号变了也要能对上；
+    换期换怪的风险由 value 里的 id 兜住（id 不同就当作新增，不标改动）。
+    """
+    out = {}
+    season = season or {}
+    conts = season.get("groups") or season.get("lanes") or []
+    for gi, cont in enumerate(conts):
+        units = cont.get("units") or [cont]
+        for ui, u in enumerate(units):
+            for wi, w in enumerate(u.get("waves") or []):
+                for mi, m in enumerate(w.get("monsters") or []):
+                    ph = m.get("phaseHp") or []
+                    if len(ph) > 1:
+                        body = sum(int(x) for x in ph)          # 多阶段：本体 = 各阶段之和
+                    else:
+                        body = max(0, int(m.get("hp") or 0) - int(m.get("invHp") or 0))
+                    out[f"{mode_key}|{gi}|{ui}|{wi}|{mi}"] = {
+                        "id": str(m.get("id") or ""),
+                        "n": m.get("name") or "",
+                        "b": body,
+                        "p": [int(x) for x in ph] if ph else None,
+                        "i": int(m.get("invHp") or 0),
+                    }
+    return out
+
+
+def _test_values(result, details_by_mode=None):
+    """取「测试服那一版」每个玩法的关键数值 + 逐只怪的血量（对比用）。"""
     vers = result["meta"].get("testVersions") or []
     if not vers:
         return {}
     tv = vers[-1]
-    out = {}
+    out, units = {}, {}
     for key in ("chaosMemory", "apocalypticShadow", "pureFiction", "divergentArbitration"):
         for p in (result.get(key) or {}).get("data") or []:
             if str(p.get("version")) != str(tv):
@@ -1613,20 +1657,34 @@ def _test_values(result):
                             "kingAbyss": p.get("kingAbyss")}
             else:
                 out[key] = {"hp": p.get("hp")}
+            if details_by_mode:
+                season = (details_by_mode.get(key) or {}).get(str(p.get("seasonId")))
+                units.update(_flatten_units(key, season))
             break
-    return {"version": tv, "values": out}
+    return {"version": tv, "values": out, "units": units}
 
 
-def build_test_diff(result, out_path):
-    """跟「上一个不同的数据包」比较测试服那一版的数值，结果写进 meta.testDiff。
+def _delta(old, new):
+    """一个数字的前后变化；没变返回 None（None 不进 JSON，省体积）。"""
+    if old is None or new is None or old == new:
+        return None
+    return {"old": old, "new": new,
+            "pct": round((new - old) / old * 100, 2) if old else None}
 
-    数据包装机号每天都在变（4.7.53 → 4.7.54 → 4.7.55），但多数情况下数值没动；
-    只有真正变了才输出 changes。首次运行（没有上一个包）时返回 None，
-    前端拿不到 testDiff 就把按钮藏起来。
+
+def build_test_diff(result, out_path, details_by_mode=None):
+    """只跟「紧邻的上一数据包」比（4.7.55 ↔ 4.7.54），结果写进 meta.testDiff。
+
+    比的是测试服那一版（如 4.8），分两层：
+      · changes：玩法总量（曲线图上的百分比）
+      · units  ：逐只怪的本体血量 / 各阶段 / 贪饕条（明细卡片上划掉旧值）
+    中间漏抓的包（如某天 CI 没跑）没快照就跳过，取「比当前小的最大包号」，
+    这样标注上的 from 永远是真实存在的基线，不会出现凭空捏造的数字。
+    首次运行（没有更早的包）时返回 None，前端拿不到 testDiff 就把按钮藏起来。
     """
     snap_path = os.path.join(os.path.dirname(os.path.abspath(out_path)), "test_snapshot.json")
     cur_pkg = str(result["meta"].get("dataVersion") or "")
-    cur = _test_values(result)
+    cur = _test_values(result, details_by_mode)
     if not cur or not cur_pkg:
         return None
 
@@ -1638,11 +1696,13 @@ def build_test_diff(result, out_path):
         except Exception:
             snaps = []
 
+    # 只取「包号严格小于当前」里最大的那个 —— 不累积、不跨版本
+    cur_t = _pkg_tuple(cur_pkg)
     prev = None
-    for rec in reversed(snaps):
-        if str(rec.get("package")) != cur_pkg:
-            prev = rec
-            break
+    for rec in snaps:
+        if _pkg_tuple(rec.get("package")) < cur_t:
+            if prev is None or _pkg_tuple(rec.get("package")) > _pkg_tuple(prev.get("package")):
+                prev = rec
 
     diff = None
     if prev:
@@ -1650,31 +1710,61 @@ def build_test_diff(result, out_path):
         for key, vals in (cur.get("values") or {}).items():
             old = (prev.get("values") or {}).get(key) or {}
             for field, new_v in vals.items():
-                old_v = old.get(field)
-                if old_v is None or new_v is None or old_v == new_v:
-                    continue
-                changes[f"{key}.{field}"] = {
-                    "old": old_v,
-                    "new": new_v,
-                    "pct": round((new_v - old_v) / old_v * 100, 2) if old_v else None,
-                }
-        if changes:
-            diff = {"version": cur["version"], "from": prev.get("package"),
-                    "to": cur_pkg, "changes": changes}
+                d = _delta(old.get(field), new_v)
+                if d:
+                    changes[f"{key}.{field}"] = d
 
-    # 本次快照：同一个数据包只记一次（保留首次值作为下一包的基线）
-    if not any(str(r.get("package")) == cur_pkg for r in snaps):
-        snaps.append({"package": cur_pkg, "version": cur["version"],
-                      "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-                      "values": cur["values"]})
-        snaps = snaps[-TEST_SNAP_KEEP:]
-        with open(snap_path, "w", encoding="utf-8") as f:
-            json.dump(snaps, f, ensure_ascii=False, indent=1)
-        print(f"  测试服快照: +{cur_pkg}（共 {len(snaps)} 条）")
+        # 逐只怪：本体变了标 hp，阶段变了标 ph[i]，贪饕条变了标 inv
+        prev_units = prev.get("units") or {}
+        units = {}
+        for k, cv in (cur.get("units") or {}).items():
+            pv = prev_units.get(k)
+            if not pv or str(pv.get("id")) != str(cv.get("id")):
+                continue                      # 新增 / 换怪：没有可比基线，不标改动
+            item = {"n": cv.get("n") or "", "id": cv.get("id")}
+            hp = _delta(pv.get("b"), cv.get("b"))
+            if hp:
+                item["hp"] = hp
+            p_old, p_new = pv.get("p"), cv.get("p")
+            if p_old and p_new and len(p_old) == len(p_new):
+                ph = [_delta(o, n) for o, n in zip(p_old, p_new)]
+                if any(ph):
+                    item["ph"] = ph
+            inv = _delta(pv.get("i"), cv.get("i"))
+            if inv:
+                item["inv"] = inv
+            if len(item) > 2:
+                units[k] = item
+
+        # 只要有任何一处变化就产出 diff；总量没变也要有（units 可能在内部此消彼长）
+        if changes or units:
+            diff = {"version": cur["version"], "from": prev.get("package"),
+                    "to": cur_pkg, "changes": changes, "units": units}
+
+    # 本次快照：同一个数据包补全一次（早期记录没有 units，重跑时补齐；
+    # 包号相同说明是同一份数据，数值不会变，刷新没有副作用）
+    rec = next((r for r in snaps if str(r.get("package")) == cur_pkg), None)
+    if rec is None:
+        rec = {"package": cur_pkg, "version": cur["version"],
+               "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+        snaps.append(rec)
+        added = True
+    else:
+        added = False
+    rec["values"] = cur["values"]
+    rec["units"] = cur["units"]
+    snaps.sort(key=lambda r: _pkg_tuple(r.get("package")))
+    snaps = snaps[-TEST_SNAP_KEEP:]
+    with open(snap_path, "w", encoding="utf-8") as f:
+        json.dump(snaps, f, ensure_ascii=False, indent=1)
+    print(f"  测试服快照: {'+' if added else '≈'}{cur_pkg}（共 {len(snaps)} 条）")
 
     if diff:
         pct = ", ".join(f"{k} {v['pct']:+.2f}%" for k, v in list(diff["changes"].items())[:4])
-        print(f"  测试服对比: {diff['from']} → {diff['to']}，{len(diff['changes'])} 项变化（{pct}）")
+        print(f"  测试服对比: {diff['from']} → {diff['to']}，{len(diff['changes'])} 项总量变化"
+              f"（{pct or '无'}）、{len(diff['units'])} 只怪有改动")
+        for k, it in list(diff["units"].items())[:6]:
+            print(f"    · {it['n']}({it['id']}) {k}：{it.get('hp') or it.get('inv') or it.get('ph')}")
     else:
         base = prev.get("package") if prev else "无"
         print(f"  测试服对比: {cur_pkg} vs {base}：无变化或首跑")
@@ -1758,9 +1848,15 @@ def main():
     # 版本级修正殿后：整体兜底，会覆盖上面的重算结果
     result = apply_overrides(result)
 
-    # ---- 测试服版本对比（拿当前包跟上一个不同的包比）----
+    # ---- 测试服版本对比（只跟紧邻的上一数据包比）----
     print("\n测试服版本对比")
-    result["meta"]["testDiff"] = build_test_diff(result, out_path_arg)
+    result["meta"]["testDiff"] = build_test_diff(result, out_path_arg, details_by_mode)
+
+    # 指定包号运行 = 只补记快照。到此为止，下面的校验与写入全部跳过，
+    # 避免拿旧包的数据覆盖线上文件。
+    if os.environ.get("HSR_PACKAGE", "").strip():
+        print("\n[仅补记快照] 已写入 test_snapshot.json，本次不修改数据文件与 index.html")
+        return
 
     # ---- 明细一致性断言：任何一层对不上就一个文件都不写 ----
     # 放在写主数据之前，保证「有问题的数据不落地」。

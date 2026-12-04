@@ -45,6 +45,8 @@
   --btn-bg: rgba(15, 23, 42, 0.85);
   --mask: rgba(4, 8, 18, 0.82);
   --axis-text: #cbd5e1;
+  /* 被划掉的旧血量：深色底下要比 --text-dim 再亮一档，否则只剩一团影子认不出数字 */
+  --old-val: #93a3ba;
 }
 
 /* ---------- 日间模式 ----------
@@ -73,6 +75,7 @@
   --btn-bg: rgba(255, 255, 255, 0.92);
   --mask: rgba(15, 23, 42, 0.30);
   --axis-text: #334155;
+  --old-val: #64748b;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html { scroll-behavior: smooth; background: var(--bg); overflow-x: clip; }
@@ -366,14 +369,16 @@ h1 { font-size: 22px; font-weight: 800; letter-spacing: 0.5px; }
 .dl-wave-head .lbl { font-size: 13px; font-weight: 700; color: var(--text-muted); }
 .dl-wave-head .total { font-size: 17px; font-weight: 800; color: var(--text); }
 .dl-wave-head .pct { margin-left: auto; font-size: 13px; color: var(--text-dim); }
-/* 波次倍率：紧跟血量，弱化处理（细边框 + 次要色），不跟加粗的血量抢注意力 */
+/* 波次倍率：紧跟血量，只留数字。数字做成「亮」的那一层（主题色 + 加粗），
+   底色只给同色系的一点点（13%），和这条淡色波次条是一家人，又不抢血量的注意力 */
 .dl-wave-head .wmul {
-  font-size: 11.5px; font-weight: 600; color: var(--text-muted);
-  border: 1px solid var(--border); border-radius: 5px;
-  padding: 0 6px; line-height: 17px; white-space: nowrap;
-  letter-spacing: 0.2px;
+  font-size: 11.5px; font-weight: 800; color: var(--dl-accent, #38bdf8);
+  background: var(--dl-accent-chip, rgba(56, 189, 248, 0.13));
+  border: 1px solid var(--dl-accent-line, rgba(56, 189, 248, 0.45));
+  border-radius: 5px; padding: 0 6px; line-height: 17px; white-space: nowrap;
+  font-variant-numeric: tabular-nums; letter-spacing: 0.2px;
 }
-.dl-wave-head .wmul b { font-weight: 700; color: var(--text-dim); }
+.dl-wave-head .wmul b { font-weight: 800; color: inherit; }
 
 /* 波次算法说明：只用于口径复杂的玩法（虚构叙事） */
 .dl-rule {
@@ -590,9 +595,33 @@ table.dl-table {
   font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 4px;
   color: var(--dl-accent, var(--accent)); background: var(--dl-accent-soft, rgba(56,189,248,.18));
 }
+/* 版本号 → 一条细竖线 → 血量变动。不再写「该指标」这类赘词，一眼就是「哪两版 / 变了多少」 */
+.dl-diff .ver { display: inline-flex; align-items: baseline; gap: 5px; }
+.dl-diff .ver b { font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
+.dl-diff .ver .ar { color: var(--text-dim); font-size: 11px; }
+.dl-diff .sep {
+  display: inline-block; width: 1px; height: 11px; margin: 0 5px;
+  background: var(--text-dim); transform: translateY(1px);
+}
+.dl-diff .chg { font-weight: 800; font-variant-numeric: tabular-nums; }
+.dl-diff .chg.up { color: var(--warn); }
+.dl-diff .chg.down { color: var(--ok); }
+.dl-diff .chg.flat { color: var(--text-muted); }
 .dl-diff b { color: var(--text); font-variant-numeric: tabular-nums; }
-.dl-diff .up { color: var(--warn); font-weight: 700; }
-.dl-diff .down { color: #16a34a; font-weight: 700; }
+
+/* 逐只怪的血量改动：旧值划掉 + 淡化，新值另起一行（颜色按涨跌）。
+   删除线走 1px + 全不透明的中灰：线本身要看得见，字再靠颜色变淡
+   （用 opacity 淡化会把线一起淡掉，1px 线在 1.5 倍截图里几乎消失） */
+.vset { display: inline-grid; gap: 1px; justify-items: start; }
+.v-old {
+  color: var(--old-val, var(--text-dim)); font-weight: 600;
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;      /* 够细，不糊住数字本身 */
+  text-decoration-color: var(--text-muted);  /* 比变淡的字再深一档，1x 屏上也看得出「划掉」 */
+}
+.v-new { font-weight: 800; }
+.v-new.up { color: var(--warn); }
+.v-new.down { color: var(--ok); }
 
 .dl-loading, .dl-error { padding: 30px 8px; text-align: center; color: var(--text-muted); font-size: 13px; }
 .dl-error { color: var(--warn); }
@@ -957,7 +986,7 @@ footer a { color: var(--text-muted); }
 <!-- 数据文件的版本号查询串用于破除浏览器缓存：数据定期抓取更新，
      若沿用固定的 URL，访问者可能长时间看到旧数据（早期因此出现过
      「虚构/末日版本号显示成 s 开头」的假象）。每次重新抓取后请同步更新此处的日期。 -->
-<script src="data/health_data.js?v=202612041937"></script>
+<script src="data/health_data.js?v=202612042006"></script>
 <script>
 (function () {
   "use strict";
@@ -974,19 +1003,34 @@ footer a { color: var(--text-muted); }
   try { showTest = localStorage.getItem("hsr-test") === "1"; } catch (e) { /* 隐私模式忽略 */ }
 
   // ---------- 测试服版本改动（默认关闭，右上角按钮切换） ----------
-  // 数据由 scraper 写入 meta.testDiff：拿当前数据包跟「上一个不同的数据包」比，
-  // 只比测试服那一版（如 4.8）的关键数值。首次运行没有上一版，就没有这个字段。
+  // 数据由 scraper 写入 meta.testDiff：只跟「紧邻的上一数据包」比（4.7.55 ↔ 4.7.54），
+  // 只比测试服那一版（如 4.8）。changes 是玩法总量，units 是逐只怪的血量。
   const TEST_DIFF = (DATA.meta || {}).testDiff || null;
   let showDiff = false;
   try { showDiff = localStorage.getItem("hsr-diff") === "1"; } catch (e) { /* 隐私模式忽略 */ }
 
+  function diffKeyOf(key, sub) {
+    return key === "divergentArbitration" ? key + "." + sub : key + ".hp";
+  }
+
+  // 图表标注用：只有真的变了才标（没变就没必要在末点插一句话）
   function diffItem(key, sub) {
     if (!showDiff || !TEST_DIFF || !TEST_DIFF.changes) return null;
-    const k = key === "divergentArbitration" ? key + "." + sub : key + ".hp";
-    const it = TEST_DIFF.changes[k];
+    const it = TEST_DIFF.changes[diffKeyOf(key, sub)];
     return it ? Object.assign({}, it, {
       version: TEST_DIFF.version, from: TEST_DIFF.from, to: TEST_DIFF.to,
     }) : null;
+  }
+
+  // 明细横幅用：没变也返回（按要求显示 0%），只是没有 old/new 可以提示
+  function diffCtx(key, sub) {
+    if (!showDiff || !TEST_DIFF) return null;
+    const it = (TEST_DIFF.changes || {})[diffKeyOf(key, sub)] || null;
+    return {
+      version: TEST_DIFF.version, from: TEST_DIFF.from, to: TEST_DIFF.to,
+      pct: it ? it.pct : 0, old: it ? it.old : null, new: it ? it.new : null,
+      changed: !!it,
+    };
   }
 
   function syncDiffButton() {
@@ -2292,7 +2336,17 @@ footer a { color: var(--text-muted); }
   const fmtTough = v => (v == null || !isFinite(v)) ? "—"
     : (Math.abs(v - Math.round(v)) < 1e-6 ? String(Math.round(v)) : Number(v).toFixed(2));
 
-  function monsterRow(m, waveTotal) {
+  // 一个血量值：平时就是一个数字；测试服对比打开且这只有改动时，
+  // 旧值划掉淡化，新值另起一行（涨红跌绿，跟站内其它涨跌标注一致）。
+  function hpCell(v, d) {
+    if (!d) return `<b>${fmtFull(v)}</b>`;
+    const dir = d.new > d.old ? "up" : "down";
+    return `<span class="vset"><b class="v-old">${fmtFull(d.old)}</b>` +
+           `<b class="v-new ${dir}">${fmtFull(d.new)}</b></span>`;
+  }
+
+  function monsterRow(m, waveTotal, dif) {
+    dif = dif || null;
     const tags = [];
     if (Number(m.phases) > 1) tags.push(`<span class="dl-tag ph">${m.phases} 阶段</span>`);
     if (Number(m.inv) > 0) tags.push(`<span class="dl-tag">贪饕 ${roman(m.inv)}</span>`);
@@ -2339,7 +2393,7 @@ footer a { color: var(--text-muted); }
         </div>
       </div>
       <div class="mn-nums">
-        <span class="nu"><em>血量</em><b>${fmtFull(body)}</b></span>
+        <span class="nu"><em>血量</em>${hpCell(body, dif && dif.hp)}</span>
         <span class="nu"><em>占本波</em><b>${pctOf(contrib, waveTotal)}</b></span>
       </div>`;
 
@@ -2357,18 +2411,18 @@ footer a { color: var(--text-muted); }
     // 例：4.8 王棋 133,425,729 / 133,425,730 / 贪饕 130,757,214 / 313,550,464
     //     → 100% / 100% / 98% / 235%，比"占总量 18.8%"更容易看出阶段长度关系。
     const phaseBase = ph.length ? ph[0] : Math.max(0, (m.hp || 0) - inv);
-    const subRow = (label, v, cls) =>
+    const subRow = (label, v, cls, d) =>
       `<div class="sb${cls ? " " + cls : ""}">` +
-      `<b class="snum">${fmtFull(v)}</b>` +
+      `<b class="snum">${hpCell(v, d)}</b>` +
       `<span class="sp">${ratioPct(v, phaseBase)}</span>` +
       `<span class="sl">${label}</span></div>`;
     // 贪饕条必须带 inv 类：不带就会套用普通副行的灰底灰字，看不出是「额外一条血」
-    const invRow = () => subRow(`贪饕 ${roman(m.inv)}`, inv, "inv");
+    const invRow = () => subRow(`贪饕 ${roman(m.inv)}`, inv, "inv", dif && dif.inv);
 
     let subs = "";
     if (ph.length > 1) {
       ph.forEach((v, i) => {
-        subs += subRow(`阶段 ${roman(i + 1)}`, v);
+        subs += subRow(`阶段 ${roman(i + 1)}`, v, "", dif && dif.ph && dif.ph[i]);
         if (inv > 0 && i + 1 === invAfter) subs += invRow();
       });
     } else if (inv > 0) {
@@ -2459,7 +2513,7 @@ footer a { color: var(--text-muted); }
     ).join("") + `</div>`;
   }
 
-  function waveTable(unit, unitTotal, scopeLabel) {
+  function waveTable(unit, unitTotal, scopeLabel, difOf) {
     const scope = scopeLabel || "占本组";
     const waves = unit.waves || [];
     if (!waves.length) {
@@ -2470,11 +2524,11 @@ footer a { color: var(--text-muted); }
         <div class="dl-wave-head">
           <span class="lbl" title="${w.label}">波次 ${i + 1}</span>
           <span class="total">${fmt(w.hp)}</span>
-          ${w.mul ? `<span class="wmul" title="波次血量倍率 = 精英组倍率 × 波次加成（同波共用；单只血量还要再乘怪物自身的倍率，所以同波不同怪可以有差别）">倍率 <b>${Math.round(w.mul * 100)}%</b></span>` : ""}
+          ${w.mul ? `<span class="wmul" title="波次血量倍率 = 精英组倍率 × 波次加成（同波共用；单只血量还要再乘怪物自身的倍率，所以同波不同怪可以有差别）">${Math.round(w.mul * 100)}%</span>` : ""}
           <span class="pct">${scope} ${pctOf(w.hp, unitTotal)}</span>
         </div>
         ${waveRuleNote(w)}
-        <div class="mn-list${(w.monsters || []).length === 1 ? " one" : ""}" data-n="${(w.monsters || []).length || 1}" style="--mn-n:${(w.monsters || []).length || 1}">${(w.monsters || []).map(m => monsterRow(m, w.hp)).join("")}</div>
+        <div class="mn-list${(w.monsters || []).length === 1 ? " one" : ""}" data-n="${(w.monsters || []).length || 1}" style="--mn-n:${(w.monsters || []).length || 1}">${(w.monsters || []).map((m, mi) => monsterRow(m, w.hp, difOf ? difOf(i, mi) : null)).join("")}</div>
       </div>`).join("");
   }
 
@@ -2537,17 +2591,29 @@ footer a { color: var(--text-muted); }
     const accent = (subCfg && subCfg.color) || mode.color || "#38bdf8";
     modal.style.setProperty("--dl-accent", accent);
     modal.style.setProperty("--dl-accent-soft", hexToRgba(accent, 0.20));
+    modal.style.setProperty("--dl-accent-chip", hexToRgba(accent, 0.13));
     modal.style.setProperty("--dl-accent-line", hexToRgba(accent, 0.5));
     modal.style.setProperty("--dl-accent-faint", hexToRgba(accent, 0.055));
 
-    // 测试服改动横幅：只在开关打开、且看的正是测试服那一期、且这个指标确实变了时出现
-    const di = diffItem(mode.key, mode.subs ? (activeSubKey || defaultSub(mode)) : null);
-    const diffHtml = (di && String(item.version) === String(di.version)) ? `
+    // 逐只怪的血量改动：只有「开关打开 + 看的正是测试服那一期」才参与查找。
+    // key 与 scraper 的 _flatten_units 保持一致（玩法|组|关卡|波|第几只），不含赛季号，
+    // 这样测试服换期（赛季号变了）也能对上；换怪的风险由 id 不同直接跳过。
+    const DU = (showDiff && TEST_DIFF && TEST_DIFF.units
+      && String(item.version) === String(TEST_DIFF.version)) ? TEST_DIFF.units : null;
+    // 分组过滤（异相只显示选中那一项）会改变下标，所以先把原始下标钉在对象上
+    allGroups.forEach((g, i) => { g.__gi = (g.__gi != null ? g.__gi : i); });
+    const uDiff = (gi, ui, wi, mi) => (DU ? DU[`${mode.key}|${gi}|${ui}|${wi}|${mi}`] : null) || null;
+
+    // 测试服改动横幅：开关打开、看的正是测试服那一期就出现；
+    // 这一期该指标没动也显示 0%，避免「看不到横幅」被误读成「功能坏了」
+    const dc = diffCtx(mode.key, mode.subs ? (activeSubKey || defaultSub(mode)) : null);
+    const dp = dc ? Number(dc.pct || 0) : 0;
+    const diffHtml = (dc && String(item.version) === String(dc.version)) ? `
       <div class="dl-diff">
         <span class="tag">测试服改动</span>
-        <span>数据包 <b>${di.from}</b> → <b>${di.to}</b></span>
-        <span>该指标 <b>${fmt(di.old)}</b> → <b>${fmt(di.new)}</b></span>
-        <span class="${di.pct >= 0 ? "up" : "down"}">${di.pct >= 0 ? "+" : ""}${di.pct}%</span>
+        <span class="ver"><b>${dc.from}</b><span class="ar">→</span><b>${dc.to}</b></span>
+        <span class="sep"></span>
+        <span class="chg ${dp > 0 ? "up" : dp < 0 ? "down" : "flat"}"${dc.changed ? ` title="${fmt(dc.old)} → ${fmt(dc.new)}"` : ""}>${dp > 0 ? "+" : ""}${dp}%</span>
       </div>` : "";
 
     body.innerHTML = diffHtml + groups.map(g => {
@@ -2561,7 +2627,7 @@ footer a { color: var(--text-muted); }
         return `<div class="dl-group">
           <div class="dl-group-head">${g.label}<span class="pct">${fmt(g.hp)}${hideShare ? "" : `<small>占本期 ${pctOf(g.hp, total)}</small>`}</span></div>
           ${debuffBlock(u)}
-          ${waveTable(u, g.hp, "占本组")}
+          ${waveTable(u, g.hp, "占本组", (wi, mi) => uDiff(g.__gi, 0, wi, mi))}
         </div>`;
       }
 
@@ -2569,10 +2635,10 @@ footer a { color: var(--text-muted); }
       // 每个骑士升级为一级色带，与「第 1 路」逐像素一致。
       return `<div class="dl-group">
         <div class="dl-group-note">${g.label}（${units.length} 个关卡）<span class="pct">合计 ${fmt(g.hp)}</span></div>
-        ${units.map(u => `<div class="dl-stage">
+        ${units.map((u, ui) => `<div class="dl-stage">
             <div class="dl-stage-head">${u.label}<span class="pct">${fmt(u.hp)}</span></div>
             ${debuffBlock(u)}
-            ${waveTable(u, u.hp, "占本关")}
+            ${waveTable(u, u.hp, "占本关", (wi, mi) => uDiff(g.__gi, ui, wi, mi))}
           </div>`).join("")}
       </div>`;
     }).join("");
