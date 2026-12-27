@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>星穹铁道 · 终局玩法血量膨胀分析</title>
-<meta name="description" content="崩坏星穹铁道四种终局玩法（混沌回忆/虚构叙事/末日幻影/异相仲裁）跨版本血量膨胀曲线与数学分析" />
+<meta name="description" content="崩坏星穹铁道终局玩法（混沌回忆/我见奇旅/末日幻影/异相仲裁，含已停更的虚构叙事往期）跨版本血量膨胀曲线与数学分析" />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>" />
 <meta name="color-scheme" content="light dark" />
 <!-- 主题必须在解析样式之前定下来，否则会先按 CSS 默认（深色）画一帧再切成浅色，
@@ -78,6 +78,9 @@
   --old-val: #64748b;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
+/* hidden 属性必须赢过 .btn 的 display:inline-flex —— 否则 testDiff 为空时
+   「测试服改动」按钮只是 hidden 属性为真、视觉上还在（2026-12-27 发现） */
+[hidden] { display: none !important; }
 html { scroll-behavior: smooth; background: var(--bg); overflow-x: clip; }
 body {
   background: var(--bg);
@@ -182,16 +185,27 @@ h1 { font-size: 22px; font-weight: 800; letter-spacing: 0.5px; }
 .kpi-group-title {
   display: inline-flex; align-items: center; gap: 9px;
   font-size: 15px; font-weight: 800; letter-spacing: 0.5px;
-  color: var(--m-arb, #34d399);
+  color: var(--gcolor, var(--m-arb, #34d399));
 }
 .kpi-group-title::before {
   content: ""; width: 4px; height: 16px; border-radius: 2px;
-  background: linear-gradient(180deg, var(--m-arb, #34d399), var(--m-chaos, #38bdf8));
+  background: linear-gradient(180deg, var(--gcolor, var(--m-arb, #34d399)), var(--m-chaos, #38bdf8));
 }
 .kpi-group-head::after {
   content: ""; flex: 1; height: 1px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--m-arb, #34d399) 35%, transparent), transparent);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--gcolor, var(--m-arb, #34d399)) 35%, transparent), transparent);
 }
+.kpi-group-head[hidden] { display: none; }
+/* 往期玩法（4.8 起停更的「虚构叙事」）：小旗标 + 虚线描边，和当前玩法区分开 */
+.kpi-flag {
+  font-size: 10px; font-weight: 700; padding: 0 5px; border-radius: 4px; margin-left: 6px;
+  color: var(--text-muted); background: rgba(148, 163, 184, 0.16);
+  border: 1px dashed rgba(148, 163, 184, 0.45); vertical-align: 2px;
+}
+.kpi-card.kpi-archived { border-style: dashed; }
+.kpi-card.kpi-archived::before { opacity: 0.6; }
+.kpi-card.kpi-archived .kpi-hp { color: var(--text-muted); }
+
 /* 卡片可点击，激活态跟随当前玩法/子指标 */
 .kpi-card { cursor: pointer; }
 .kpi-card.active {
@@ -572,6 +586,77 @@ table.dl-table {
   font-variant-numeric: tabular-nums;
 }
 
+/* 我见奇旅 · 关卡效果里的「增益」标签（与负面 debuff 区分） */
+.db-n.db-buff { color: var(--ok); background: rgba(22, 163, 74, 0.14); }
+/* 我见奇旅的减益统一用警示橙红：三个试炼主题色各不相同（粉/紫/青），不统一会和绿色增益混 */
+#detail-body.ody .db-n:not(.db-buff) { color: var(--warn); background: rgba(244, 81, 30, 0.12); }
+
+/* 挑战目标 / 基础目标：名称用中性胶囊，内容与正文同色 */
+.dl-targets {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 10px; row-gap: 6px; align-items: baseline;
+  margin: 9px 0 10px; padding: 10px 12px;
+  border: 1px dashed var(--border-strong); border-radius: 10px;
+  background: rgba(148, 163, 184, 0.04);
+}
+.tg-k {
+  font-size: 12px; line-height: 1.7; font-weight: 700; white-space: nowrap;
+  padding: 0 7px; border-radius: 5px; justify-self: start;
+  color: var(--text-muted); background: rgba(148, 163, 184, 0.14);
+}
+.tg-v { font-size: 12px; line-height: 1.7; color: var(--text); font-weight: 500; }
+.tg-v .hl { color: var(--dl-accent, var(--accent)); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* 我见奇旅 · 本期规则：禁用属性/命途 + 不受限制 / 试用 / 增益（吉运）角色 */
+.ody-rules {
+  margin: 0 0 16px; padding: 12px 14px;
+  border: 1px solid var(--dl-accent-line, var(--border-strong));
+  border-radius: 12px;
+  background: linear-gradient(180deg, var(--dl-accent-faint, rgba(148,163,184,.05)), transparent);
+}
+.ody-rules-title {
+  display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+  font-size: 13px; font-weight: 800; color: var(--dl-accent, var(--accent));
+  margin-bottom: 10px;
+}
+.ody-rules-title small { font-size: 11px; font-weight: 600; color: var(--text-dim); }
+.ody-rules-grid { display: grid; gap: 9px; }
+.ody-rl { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.ody-k {
+  flex: 0 0 auto; min-width: 96px; font-size: 12px; font-weight: 700;
+  color: var(--text-muted); line-height: 26px; white-space: nowrap;
+}
+.ody-ban { display: inline-flex; align-items: center; gap: 6px; height: 26px; }
+.ody-ban img { width: 20px; height: 20px; display: block; }
+/* nanoka 的命途图标是纯白线条（#fff），浅色底上等于隐形 → 反成深色 */
+:root[data-theme="light"] .ody-ban img.ic-path { filter: brightness(0); opacity: 0.72; }
+.ody-ban b { font-size: 12.5px; font-weight: 700; color: var(--text); }
+.ody-chars { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+.ody-char {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 2px 8px 2px 2px; border-radius: 999px;
+  background: rgba(148, 163, 184, 0.10);
+}
+.ody-ava {
+  width: 24px; height: 24px; border-radius: 50%; display: block;
+  background: var(--bg-card-2); object-fit: cover;
+}
+.ody-char-nm { font-size: 12px; font-weight: 600; color: var(--text); white-space: nowrap; }
+.ody-lv {
+  font-style: normal; font-size: 10.5px; font-weight: 700; white-space: nowrap;
+  color: var(--dl-accent, var(--accent));
+  background: var(--dl-accent-soft, rgba(56,189,248,.15));
+  padding: 0 5px; border-radius: 4px;
+}
+
+/* 主图空数据提示（例：只用正式服视图看 5.0 的我见奇旅） */
+.chart-empty {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  text-align: center; padding: 0 24px; pointer-events: none;
+  font-size: 13px; font-weight: 600; color: var(--text-muted);
+}
+.chart-empty[hidden] { display: none; }
+
 .dl-tag {
   display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 4px;
   margin-left: 6px; vertical-align: 1px;
@@ -648,6 +733,11 @@ table.dl-table {
   .dl-group-head .pct small::before, .dl-stage-head .pct small::before { margin-right: 4px; }
   .dl-group-note { font-size: 12px; }
   .dl-group-note .pct { font-size: 12px; }
+  .ody-rules { padding: 10px 10px; }
+  .ody-k { min-width: 80px; font-size: 11.5px; }
+  .ody-char-nm { font-size: 11.5px; }
+  .db-n, .tg-k { font-size: 11.5px; }
+  .db-d, .tg-v { font-size: 11.5px; }
   /* 完整数字在 375px 下会换行，缩到 20px 并收紧数值框，让「全部 3 组 275,619,836」同排 */
   .modal-sub .ms-hp { font-size: 20px; }
   .modal-sub .ms-label { font-size: 13px; }
@@ -698,6 +788,16 @@ table.dl-table {
   background: color-mix(in srgb, var(--mode-color) 10%, var(--bg-card));
 }
 .tab-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mode-color); }
+/* 往期玩法（虚构叙事）单独靠右、虚线描边、带「往期」小旗：仍可点击查历史数据 */
+.tab.tab-archived {
+  margin-left: auto; border-style: dashed; color: var(--text-dim);
+  padding: 7px 12px; font-size: 12px;
+}
+.tab.tab-archived:hover { color: var(--text); }
+.tab-flag {
+  font-size: 10px; font-weight: 700; padding: 0 5px; border-radius: 4px;
+  color: var(--text-muted); background: rgba(148, 163, 184, 0.16);
+}
 
 /* ---------- Chart ---------- */
 .chart-box { position: relative; min-width: 0; }
@@ -879,7 +979,7 @@ footer a { color: var(--text-muted); }
       <div class="logo">∞</div>
       <div>
         <h1>终局玩法血量膨胀分析</h1>
-        <div class="subtitle">崩坏：星穹铁道 · 四种终局玩法跨版本数值追踪</div>
+        <div class="subtitle">崩坏：星穹铁道 · 终局玩法跨版本数值追踪（含已停更的虚构叙事）</div>
       </div>
     </div>
     <div class="meta-bar">
@@ -895,7 +995,14 @@ footer a { color: var(--text-muted); }
 
   <div class="kpi-grid cols-3" id="kpi-grid"></div>
 
-  <div class="kpi-group-head"><span class="kpi-group-title">异相仲裁</span></div>
+  <div class="kpi-group-head" id="kpi-head-ody" style="--gcolor: var(--m-ody, #f472b6)">
+    <span class="kpi-group-title">我见奇旅</span>
+  </div>
+  <div class="kpi-grid cols-3" id="kpi-grid-ody"></div>
+
+  <div class="kpi-group-head" id="kpi-head-arb">
+    <span class="kpi-group-title">异相仲裁</span>
+  </div>
   <div class="kpi-grid cols-3" id="kpi-grid-arb"></div>
 
   <div class="section">
@@ -909,6 +1016,7 @@ footer a { color: var(--text-muted); }
           <button class="mini-btn" id="btn-smooth" title="平滑曲线">平滑</button>
         </div>
         <div class="chart" id="main-chart"></div>
+        <div class="chart-empty" id="main-empty" hidden></div>
         <div class="chart-hint">点击图表内任意版本位置（不必点在圆点上），可查看该期敌人组合与血量构成</div>
       </div>
     </div>
@@ -986,7 +1094,7 @@ footer a { color: var(--text-muted); }
 <!-- 数据文件的版本号查询串用于破除浏览器缓存：数据定期抓取更新，
      若沿用固定的 URL，访问者可能长时间看到旧数据（早期因此出现过
      「虚构/末日版本号显示成 s 开头」的假象）。每次重新抓取后请同步更新此处的日期。 -->
-<script src="data/health_data.js?v=202612262337"></script>
+<script src="data/health_data.js?v=202612271333"></script>
 <script>
 (function () {
   "use strict";
@@ -1010,7 +1118,8 @@ footer a { color: var(--text-muted); }
   try { showDiff = localStorage.getItem("hsr-diff") === "1"; } catch (e) { /* 隐私模式忽略 */ }
 
   function diffKeyOf(key, sub) {
-    return key === "divergentArbitration" ? key + "." + sub : key + ".hp";
+    // 有子指标的玩法（异相仲裁 / 我见奇旅）按子指标比对；普通玩法比 hp
+    return sub ? key + "." + sub : key + ".hp";
   }
 
   // 图表标注用：只有真的变了才标（没变就没必要在末点插一句话）
@@ -1063,7 +1172,16 @@ footer a { color: var(--text-muted); }
 
   const MODES = [
     { key: "chaosMemory", name: "混沌回忆", color: "#38bdf8", hpKey: "hp" },
-    { key: "pureFiction", name: "虚构叙事", color: "#a78bfa", hpKey: "hp" },
+    {
+      // 5.0 起接替虚构叙事的新终局玩法：只收「逆旅模式」的三个最终试炼关卡，
+      // 结构与异相仲裁一致——三个子指标各一张 KPI 卡、各一条可单独分析的曲线。
+      key: "odyssey", name: "我见奇旅", color: "#f472b6", hpKey: "hp",
+      subs: [
+        { key: "t1", name: "最终试炼Ⅰ", short: "试炼Ⅰ", color: "#f472b6", group: "trials" },
+        { key: "t2", name: "最终试炼Ⅱ", short: "试炼Ⅱ", color: "#c084fc", group: "trials" },
+        { key: "t3", name: "最终试炼Ⅲ", short: "试炼Ⅲ", color: "#2dd4bf", group: "trials" },
+      ],
+    },
     { key: "apocalypticShadow", name: "末日幻影", color: "#facc15", hpKey: "hp" },
     {
       key: "divergentArbitration", name: "异相仲裁", color: "#34d399", hpKey: "knights",
@@ -1076,6 +1194,9 @@ footer a { color: var(--text-muted); }
         { key: "kingAbyss", name: "绝境王棋",   short: "绝境",   color: "#ef4444", group: "king"    },
       ],
     },
+    // 4.8 是虚构叙事最后一期（此后由我见奇旅替代）：只作「往期」入口保留，
+    // 曲线、统计与明细照常可查；底部全玩法对比也保留它。
+    { key: "pureFiction", name: "虚构叙事", color: "#a78bfa", hpKey: "hp", archived: true },
   ];
 
   // 子指标辅助：配置里只维护一份 subs，避免「数组下标取色」在条数变化时错位
@@ -1188,22 +1309,26 @@ footer a { color: var(--text-muted); }
   }
 
   // ---------- KPI 卡片 ----------
-  // 顶部统计卡：3 个独立玩法 + 异相仲裁拆成 3 个独立指标（共 6 张）
+  // 顶部统计卡：混沌 / 末日 / 虚构（往期）3 张 + 我见奇旅 3 个最终试炼 + 异相仲裁 3 个指标（共 9 张）
   const CARDS = [
     { modeKey: "chaosMemory",          label: "混沌回忆", hpKey: "hp",        sub: null,        color: "#38bdf8", grid: "main" },
-    { modeKey: "pureFiction",          label: "虚构叙事", hpKey: "hp",        sub: null,        color: "#a78bfa", grid: "main" },
     { modeKey: "apocalypticShadow",    label: "末日幻影", hpKey: "hp",        sub: null,        color: "#facc15", grid: "main" },
+    { modeKey: "pureFiction",          label: "虚构叙事", hpKey: "hp",        sub: null,        color: "#a78bfa", grid: "main", archived: true },
+    { modeKey: "odyssey",              label: "最终试炼Ⅰ", hpKey: "t1",      sub: "t1",        color: "#f472b6", grid: "ody"  },
+    { modeKey: "odyssey",              label: "最终试炼Ⅱ", hpKey: "t2",      sub: "t2",        color: "#c084fc", grid: "ody"  },
+    { modeKey: "odyssey",              label: "最终试炼Ⅲ", hpKey: "t3",      sub: "t3",        color: "#2dd4bf", grid: "ody"  },
     { modeKey: "divergentArbitration", label: "三骑士",   hpKey: "knights",   sub: "knights",   color: "#34d399", grid: "arb"  },
     { modeKey: "divergentArbitration", label: "王棋",     hpKey: "king",      sub: "king",      color: "#fb923c", grid: "arb"  },
     { modeKey: "divergentArbitration", label: "绝境王棋", hpKey: "kingAbyss", sub: "kingAbyss", color: "#ef4444", grid: "arb"  },
   ];
+  const KPI_GRIDS = { main: "kpi-grid", ody: "kpi-grid-ody", arb: "kpi-grid-arb" };
+  const KPI_HEADS = { ody: "kpi-head-ody", arb: "kpi-head-arb" };
 
   function renderKPI() {
-    const g1 = document.getElementById("kpi-grid");
-    const g2 = document.getElementById("kpi-grid-arb");
-    if (!g1 || !g2) return;
-    g1.innerHTML = "";
-    g2.innerHTML = "";
+    const grids = {};
+    Object.keys(KPI_GRIDS).forEach(k => { grids[k] = document.getElementById(KPI_GRIDS[k]); });
+    if (!grids.main || !grids.ody || !grids.arb) return;
+    Object.keys(grids).forEach(k => { grids[k].innerHTML = ""; });
 
     CARDS.forEach((card, idx) => {
       const arr = modeData(card.modeKey);
@@ -1217,11 +1342,11 @@ footer a { color: var(--text-muted); }
       const rate = prevHp ? (lastHp - prevHp) / prevHp : null;
 
       const el = document.createElement("div");
-      el.className = "kpi-card" + (card.sub === "kingAbyss" ? " kpi-danger" : "");
+      el.className = "kpi-card" + (card.sub === "kingAbyss" ? " kpi-danger" : "") + (card.archived ? " kpi-archived" : "");
       el.dataset.cardIndex = idx;
       el.style.setProperty("--mode-color", card.color);
       el.innerHTML = `
-        <div class="kpi-head"><span class="kpi-dot"></span><span class="kpi-name">${card.label}</span><span class="kpi-count">${arr.length} 个版本</span></div>
+        <div class="kpi-head"><span class="kpi-dot"></span><span class="kpi-name">${card.label}${card.archived ? `<span class="kpi-flag" title="4.8 是最后一期，之后由我见奇旅替代">往期</span>` : ""}</span><span class="kpi-count">${arr.length} ${card.modeKey === "odyssey" ? "个赛季" : "个版本"}</span></div>
         <div class="kpi-hp">${fmt(lastHp)}<small> 当前血量</small></div>
         <div class="kpi-sub">
           <span>总膨胀 <b class="${mult >= 10 ? "up" : ""}">${mult.toFixed(2)}×</b></span>
@@ -1235,7 +1360,13 @@ footer a { color: var(--text-muted); }
         // 一次到位：避免「先重置子指标再切换」在同一帧 setOption 两次、把动画打断
         switchMode(mi, card.sub || null);
       });
-      (card.grid === "arb" ? g2 : g1).appendChild(el);
+      (grids[card.grid] || grids.main).appendChild(el);
+    });
+
+    // 分组标题跟着数据走：当前视图里这个玩法一张卡都没有（例：仅正式服时的 5.0 我见奇旅）→ 整块隐藏
+    Object.keys(KPI_HEADS).forEach(k => {
+      const h = document.getElementById(KPI_HEADS[k]);
+      if (h) h.hidden = grids[k].children.length === 0;
     });
     markActiveCard();
   }
@@ -1259,9 +1390,13 @@ footer a { color: var(--text-muted); }
     tabs.innerHTML = "";
     MODES.forEach((m, i) => {
       const t = document.createElement("div");
-      t.className = "tab" + (i === activeMode ? " active" : "");
+      t.className = "tab" + (i === activeMode ? " active" : "") + (m.archived ? " tab-archived" : "");
       t.style.setProperty("--mode-color", m.color);
-      t.innerHTML = `<span class="tab-dot"></span>${m.name}`;
+      t.title = m.archived
+        ? `${m.name}：4.8 是最后一期，之后由我见奇旅替代；点击查看往期数据`
+        : m.name;
+      t.innerHTML = `<span class="tab-dot"></span>${m.name}` +
+        (m.archived ? `<span class="tab-flag">往期</span>` : "");
       t.addEventListener("click", () => switchMode(i));
       tabs.appendChild(t);
     });
@@ -1374,6 +1509,17 @@ footer a { color: var(--text-muted); }
   function renderMainChart() {
     const { mode, arr } = currentSeries();
     const el = document.getElementById("main-chart");
+    // 空数据提示（仅正式服视图看 5.0 的我见奇旅时会出现）：盖在图表上，不挡点击
+    const emptyEl = document.getElementById("main-empty");
+    if (emptyEl) {
+      emptyEl.hidden = arr.length > 0;
+      if (!arr.length) {
+        const tv = [...TEST_VERSIONS].join(" / ") || "未上线";
+        emptyEl.textContent = showTest
+          ? `${mode.name} 暂无数据`
+          : `${mode.name} 暂无正式服数据（${tv} 仍在测试服，点右上角「含测试服」查看）`;
+      }
+    }
     if (!charts.main) {
       charts.main = echarts.init(el, null, { renderer: "canvas" });
       // 点击整列都能打开明细。
@@ -1445,7 +1591,7 @@ footer a { color: var(--text-muted); }
 
     const series = draw.map(s => {
       const vals = hpValues(arr, s.key);
-      const di = diffReady ? diffItem(mode.key, s.key) : null;
+      const di = diffReady ? diffItem(mode.key, mode.subs ? s.key : null) : null;
       const markPt = (di && vals.length) ? {
         silent: true,
         symbol: "circle", symbolSize: 15,
@@ -1689,7 +1835,7 @@ footer a { color: var(--text-muted); }
     const el = document.getElementById("main-legend");
     if (!el) return;
     const { mode, arr } = currentSeries();
-    if (!mode.subs) { el.innerHTML = ""; el.style.display = "none"; return; }
+    if (!mode.subs || !arr.length) { el.innerHTML = ""; el.style.display = "none"; return; }
 
     const curKey = activeSubKey || defaultSub(mode);
     const list = groupSubs(mode, curKey);
@@ -1771,9 +1917,33 @@ footer a { color: var(--text-muted); }
     return `${kind}膨胀（弱拟合，仅供参考）`;
   }
 
+  // 分析图拿不到数据时（0 或 1 期）：清空并写一句提示，不能留着上一个玩法的图
+  function clearAnalyses(msg) {
+    ["chart-rate", "chart-multi", "chart-fit", "chart-accel"].forEach(id => {
+      const host = document.getElementById(id);
+      if (!host) return;
+      const c = ensureChart(id);
+      c.clear();
+      c.setOption({
+        animation: false,
+        graphic: [{
+          type: "text", left: "center", top: "middle",
+          style: { text: msg, fill: MUTED, fontSize: 12, fontWeight: 600 },
+        }],
+      });
+      const badge = host.parentElement && host.parentElement.querySelector(".fit-badge");
+      if (badge) badge.remove();
+    });
+  }
+
   function renderAnalyses() {
     const { mode, arr, key } = currentSeries();
-    if (arr.length < 2) return;
+    if (arr.length < 2) {
+      clearAnalyses(arr.length === 0
+        ? `${mode.name} 在当前视图暂无数据`
+        : `${mode.name} 目前只有 1 期数据：环比 / 拟合至少需要 2 期，下个版本自动补上`);
+      return;
+    }
     const labels = xLabels(arr);
     const vals = hpValues(arr, key);
     const xs = arr.map((_, i) => i);
@@ -2126,9 +2296,14 @@ footer a { color: var(--text-muted); }
     if (!charts.compare) charts.compare = echarts.init(el);
     // 窄屏放不下四个图例项，缩小字号并给图例多留一行高度，否则会压住 Y 轴标题
     const narrow = isNarrow();
-    const series = MODES.map(m => {
+    // 保留已停更的虚构叙事（往期）：它与当前玩法同图对比；当前视图里没有数据的玩法不画
+    const series = MODES.filter(m => modeData(m.key).length).map(m => {
       const arr = modeData(m.key);
-      return { name: m.name, type: "line", data: calcMulti(arr, m.hpKey), smooth, lineStyle: { color: m.color, width: 2 }, itemStyle: { color: m.color }, symbol: "none" };
+      return {
+        name: m.archived ? `${m.name}（往期）` : m.name,
+        type: "line", data: calcMulti(arr, m.hpKey), smooth,
+        lineStyle: { color: m.color, width: 2 }, itemStyle: { color: m.color }, symbol: "none",
+      };
     });
     charts.compare.setOption({
       backgroundColor: "transparent",
@@ -2172,20 +2347,21 @@ footer a { color: var(--text-muted); }
     const box = document.getElementById("norm-stats");
     if (!box || !DATA) return;
 
-    // 表格按 6 个指标分开统计：异相仲裁拆成三骑士 / 王棋 / 绝境王棋。
-    // 曲线图仍只画三骑士（王棋与绝境量级和波动都不同，画在一起会把三骑士压平），
-    // 但统计上三者各自独立，读者能直接看出哪一个在涨。
-    // inCombo 标记「综合列」的取法：综合维持四玩法口径，异相取三骑士，
-    // 否则异相会被计三次、权重凭空翻三倍。
+    // 表格按 8 个指标分开统计：异相仲裁拆成三骑士 / 王棋 / 绝境王棋；
+    // 我见奇旅按三关合计（hp）一列；已停更的虚构叙事作为「往期」列保留。
+    // inCombo 标记「综合列」的取法：异相只取三骑士（否则会被计三次、权重翻三倍），
+    // 虚构叙事虽然停更，但覆盖了 1.4–4.8 的绝大部分样本，仍按期数加权计入综合。
     const SERIES = [
       { key: "chaosMemory",          hpKey: "hp",        name: "混沌回忆", inCombo: true  },
-      { key: "pureFiction",          hpKey: "hp",        name: "虚构叙事", inCombo: true  },
+      { key: "odyssey",              hpKey: "hp",        name: "我见奇旅", inCombo: true  },
       { key: "apocalypticShadow",    hpKey: "hp",        name: "末日幻影", inCombo: true  },
       { key: "divergentArbitration", hpKey: "knights",   name: "三骑士",   inCombo: true  },
       { key: "divergentArbitration", hpKey: "king",      name: "王棋",     inCombo: false },
       { key: "divergentArbitration", hpKey: "kingAbyss", name: "绝境王棋", inCombo: false },
+      { key: "pureFiction",          hpKey: "hp",        name: "虚构叙事", inCombo: true, archived: true },
     ];
 
+    // 当前视图里完全没有数据的玩法（例：仅正式服时的 5.0 我见奇旅）不占列
     const modes = SERIES.map(m => {
       const arr = modeData(m.key);
       const vals = arr.map(p => Number(p[m.hpKey] || 0));
@@ -2194,8 +2370,8 @@ footer a { color: var(--text-muted); }
       const all = (n >= 2 && vals[0] > 0 && vals[n - 1] > 0)
         ? { rate: Math.pow(vals[n - 1] / vals[0], 1 / (n - 1)) - 1, n, mult: vals[n - 1] / vals[0] }
         : null;
-      return { name: m.name, inCombo: m.inCombo, rates: majorRates(arr, m.hpKey), all, vals, majors };
-    });
+      return { name: m.name, archived: !!m.archived, inCombo: m.inCombo, rates: majorRates(arr, m.hpKey), all, vals, majors };
+    }).filter(m => m.vals.length > 0);
 
     const majors = [...new Set(modes.flatMap(m => Object.keys(m.rates)))]
       .sort((a, b) => Number(a) - Number(b));
@@ -2255,13 +2431,13 @@ footer a { color: var(--text-muted); }
       <div class="norm-head"><h4>各版本平均膨胀率</h4><span>每个小版本的平均环比增速（几何平均）</span></div>
       <div class="norm-scroll">
         <table class="norm-table">
-          <thead><tr><th>版本</th>${modes.map(m => `<th>${m.name}</th>`).join("")}<th>综合</th></tr></thead>
+          <thead><tr><th>版本</th>${modes.map(m => `<th>${m.name}${m.archived ? `<small>往期</small>` : ""}</th>`).join("")}<th>综合</th></tr></thead>
           <tbody>${body}${allRow}</tbody>
         </table>
       </div>
       <div class="norm-note">
-        综合列维持四玩法口径（异相仲裁取三骑士，否则会被计三次）。全程平均 <b>${pct(comboAll)}/期</b>；
-        六个指标里最快 <b>${fast ? fast.name + " " + pct(fast.all.rate) + "/期" : "—"}</b>，
+        综合列按期数加权（异相仲裁取三骑士，否则会被计三次；虚构叙事已停更，按往期样本计入）。全程平均 <b>${pct(comboAll)}/期</b>；
+        在列玩法里最快 <b>${fast ? fast.name + " " + pct(fast.all.rate) + "/期" : "—"}</b>，
         最慢 <b>${slow ? slow.name + " " + pct(slow.all.rate) + "/期" : "—"}</b>；
         版本段中 <b>${hot.k}.X</b> 最猛（<b>${pct(hot.r)}/期</b>），<b>${cold.k}.X</b> 最缓（<b>${pct(cold.r)}/期</b>）。
         悬停单元格可见该段期数与累计倍数。${crossJump
@@ -2450,7 +2626,7 @@ footer a { color: var(--text-muted); }
              `　=　<b>${fmt(w.hp)}</b></div>`;
     }
     if (w.rule === "sum_first") {
-      return `<div class="dl-rule">首波小怪逐个结算：<b>Σ(单只血量 × 数量)</b>，已剔除「虚构集合体」</div>`;
+      return `<div class="dl-rule">首波小怪逐个结算：<b>Σ(单只血量 × 数量)</b>，已剔除集合体类怪物（虚构集合体 / 途中的怪物们）</div>`;
     }
     if (w.rule === "sum_all") {
       return `<div class="dl-rule">本波无真 BOSS：<b>Σ(单只血量 × 数量)</b></div>`;
@@ -2505,12 +2681,73 @@ footer a { color: var(--text-muted); }
       .replace(/(\d+(?:\.\d+)?)(%?)/g, '<span class="hl">$1$2</span>');
   }
 
+  // 关卡效果：debuff（异相仲裁的 tag_list / 我见奇旅的 debuff）+ buff（我见奇旅 的增益）
   function debuffBlock(unit) {
-    const list = unit.debuffs || [];
-    if (!list.length) return "";
-    return `<div class="dl-debuffs">` + list.map(d =>
-      `<span class="db-n">${d.name}</span><span class="db-d">${hlNums(d.desc)}</span>`
+    const items = [];
+    (unit.buffs || []).forEach(b => items.push({ n: b.name, d: b.desc, buff: true }));
+    (unit.debuffs || []).forEach(b => items.push({ n: b.name, d: b.desc }));
+    if (!items.length) return "";
+    return `<div class="dl-debuffs">` + items.map(x =>
+      `<span class="db-n${x.buff ? " db-buff" : ""}" title="${x.buff ? "增益效果" : "减益效果"}">${x.n}</span>` +
+      `<span class="db-d">${hlNums(x.d)}</span>`
     ).join("") + `</div>`;
+  }
+
+  // 我见奇旅 · 挑战目标（基础目标 / 挑战目标）
+  function targetBlock(unit) {
+    const list = unit.targets || [];
+    if (!list.length) return "";
+    return `<div class="dl-targets">` + list.map(t =>
+      `<span class="tg-k">${t.label}</span><span class="tg-v">${hlNums(t.text)}</span>`
+    ).join("") + `</div>`;
+  }
+
+  // ---------- 我见奇旅 · 本期规则 ----------
+  // 头像与命途/属性图标都直接用 nanoka 的静态资源（和怪物立绘、弱点图标同一套做法）；
+  // 图挂了只隐藏 img，不影响文字（数值与名字才是主体）。
+  const AVATAR_CDN = "https://static.nanoka.cc/assets/hsr/avatarroundicon/";
+  const PATH_CDN = "https://static.nanoka.cc/assets/hsr/pathicon/";
+  const PATH_CN = {
+    Warrior: "毁灭", Knight: "存护", Mage: "智识", Shaman: "同谐",
+    Rogue: "巡猎", Priest: "丰饶", Warlock: "虚无", Memory: "记忆",
+    Elation: "欢愉", Finality: "终末",
+  };
+  function charChip(c, withLevel) {
+    const pathCn = PATH_CN[c.path] || c.path || "";
+    const elemCn = ELEM_CN[c.element] || c.element || "";
+    const tip = [c.name, pathCn, elemCn].filter(Boolean).join(" · ");
+    return `<span class="ody-char" title="${tip}">` +
+      `<img class="ody-ava" src="${AVATAR_CDN}${c.id}.webp" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">` +
+      `<span class="ody-char-nm">${c.name}</span>` +
+      (withLevel && c.level ? `<em class="ody-lv">吉运 ${c.level} 级</em>` : "") +
+      `</span>`;
+  }
+  function odysseyRulesHtml(rules) {
+    if (!rules) return "";
+    const ban = (list, kind) => (list || []).map(b => {
+      const url = kind === "path"
+        ? `${PATH_CDN}${String(b.key).toLowerCase()}.webp`
+        : `${ELEM_CDN}${String(b.key).toLowerCase()}.webp`;
+      return `<span class="ody-ban" title="禁用${kind === "path" ? "命途" : "属性"}">` +
+        `<img class="${kind === "path" ? "ic-path" : "ic-elem"}" src="${url}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">` +
+        `<b>${b.name}</b></span>`;
+    }).join("");
+    const chars = (list, withLevel) => (list && list.length)
+      ? `<div class="ody-chars">${list.map(c => charChip(c, withLevel)).join("")}</div>` : "";
+    const row = (label, html) => html ? `<div class="ody-rl"><span class="ody-k">${label}</span>${html}</div>` : "";
+    const el = ban(rules.banElement, "element");
+    const pa = ban(rules.banPath, "path");
+    const sub = [rules.modeName, rules.avatarCount ? `需要 ${rules.avatarCount} 名角色` : ""].filter(Boolean).join(" · ");
+    return `<div class="ody-rules">
+      <div class="ody-rules-title">本期规则${sub ? `<small>${sub}</small>` : ""}</div>
+      <div class="ody-rules-grid">
+        ${row("禁用属性", el ? `<div class="ody-chars">${el}</div>` : "")}
+        ${row("禁用命途", pa ? `<div class="ody-chars">${pa}</div>` : "")}
+        ${row("不受限制的角色", chars(rules.exempt, false))}
+        ${row("试用角色", chars(rules.trial, false))}
+        ${row("增益角色（吉运）", chars(rules.fortune, true))}
+      </div>
+    </div>`;
   }
 
   function waveTable(unit, unitTotal, scopeLabel, difOf) {
@@ -2616,17 +2853,21 @@ footer a { color: var(--text-muted); }
         <span class="chg ${dp > 0 ? "up" : dp < 0 ? "down" : "flat"}"${dc.changed ? ` title="${fmt(dc.old)} → ${fmt(dc.new)}"` : ""}>${dp > 0 ? "+" : ""}${dp}%</span>
       </div>` : "";
 
-    body.innerHTML = diffHtml + groups.map(g => {
+    // 我见奇旅：本期规则（禁用属性/命途、不受限制/试用/增益角色）放在最上面，整期共用
+    const rulesHtml = (mode.key === "odyssey" && d.rules) ? odysseyRulesHtml(d.rules) : "";
+    body.classList.toggle("ody", mode.key === "odyssey");
+
+    body.innerHTML = diffHtml + rulesHtml + groups.map(g => {
       const units = g.units || [];
       const multi = units.length > 1;   // 三骑士：组是集合，里面还有骑士 1/2/3
 
-      // 普通玩法（混沌 / 虚构 / 末日，以及王棋、绝境王棋）：这一组本身就是一条路或一个关卡，
-      // 直接做一级色带——和「骑士 1」用完全相同的样式，保证两处看起来是同一层级。
+      // 普通玩法（混沌 / 虚构 / 末日，以及王棋、绝境王棋、我见奇旅的单个试炼）：
+      // 这一组本身就是一条路或一个关卡，直接做一级色带——和「骑士 1」用完全相同的样式。
       if (!multi) {
         const u = units[0] || g;
         return `<div class="dl-group">
           <div class="dl-group-head">${g.label}<span class="pct">${fmt(g.hp)}${hideShare ? "" : `<small>占本期 ${pctOf(g.hp, total)}</small>`}</span></div>
-          ${debuffBlock(u)}
+          ${debuffBlock(u)}${targetBlock(u)}
           ${waveTable(u, g.hp, "占本组", (wi, mi) => uDiff(g.__gi, 0, wi, mi))}
         </div>`;
       }
@@ -2637,7 +2878,7 @@ footer a { color: var(--text-muted); }
         <div class="dl-group-note">${g.label}（${units.length} 个关卡）<span class="pct">合计 ${fmt(g.hp)}</span></div>
         ${units.map((u, ui) => `<div class="dl-stage">
             <div class="dl-stage-head">${u.label}<span class="pct">${fmt(u.hp)}</span></div>
-            ${debuffBlock(u)}
+            ${debuffBlock(u)}${targetBlock(u)}
             ${waveTable(u, u.hp, "占本关", (wi, mi) => uDiff(g.__gi, ui, wi, mi))}
           </div>`).join("")}
       </div>`;
@@ -2800,8 +3041,11 @@ footer a { color: var(--text-muted); }
     // 两套主题用「同一色相、浅色深两档」，切主题时只是明暗变化，色感不变。
     // 浅色值都保证在白底上 ≥3:1（大号数字够用），黄/橙这类本来就亮的颜色最深。
     // king / abyss 是一组「危险度递进」的暖色：王棋浅橙红 → 绝境红。
-    dark:  { chaos: "#38bdf8", fiction: "#a78bfa", shadow: "#facc15", arb: "#34d399", king: "#fb923c", abyss: "#ef4444" },
-    light: { chaos: "#0284c7", fiction: "#7c3aed", shadow: "#b8860b", arb: "#059669", king: "#ea580c", abyss: "#dc2626" },
+    // 我见奇旅（5.0）用玫粉系主色 ody；三个最终试炼 t1 玫粉 / t2 紫 / t3 青，互不混淆。
+    dark:  { chaos: "#38bdf8", fiction: "#a78bfa", shadow: "#facc15", arb: "#34d399", king: "#fb923c", abyss: "#ef4444",
+             ody: "#f472b6", t1: "#f472b6", t2: "#c084fc", t3: "#2dd4bf" },
+    light: { chaos: "#0284c7", fiction: "#7c3aed", shadow: "#b8860b", arb: "#059669", king: "#ea580c", abyss: "#dc2626",
+             ody: "#db2777", t1: "#db2777", t2: "#9333ea", t3: "#0d9488" },
   };
 
   function applyPalette(theme) {
@@ -2815,19 +3059,22 @@ footer a { color: var(--text-muted); }
     root.setProperty("--m-arb", p.arb);
     root.setProperty("--m-king", p.king);
     root.setProperty("--m-abyss", p.abyss);
+    root.setProperty("--m-ody", p.ody);
 
-    const byKey = { chaosMemory: p.chaos, pureFiction: p.fiction, apocalypticShadow: p.shadow };
+    const byKey = { chaosMemory: p.chaos, pureFiction: p.fiction, apocalypticShadow: p.shadow, odyssey: p.ody };
+    const subColors = {
+      odyssey: { t1: p.t1, t2: p.t2, t3: p.t3 },
+      divergentArbitration: { knights: p.arb, king: p.king, kingAbyss: p.abyss },
+    };
     MODES.forEach(m => {
       if (byKey[m.key]) m.color = byKey[m.key];
-      if (m.key === "divergentArbitration") {
-        m.color = p.arb;
-        m.subs.find(s => s.key === "knights").color = p.arb;
-        m.subs.find(s => s.key === "king").color = p.king;
-        m.subs.find(s => s.key === "kingAbyss").color = p.abyss;
-      }
+      if (m.subs) m.subs.forEach(s => { const c = (subColors[m.key] || {})[s.key]; if (c) s.color = c; });
     });
-    const cardColor = { "混沌回忆": p.chaos, "虚构叙事": p.fiction, "末日幻影": p.shadow, "三骑士": p.arb, "王棋": p.king, "绝境王棋": p.abyss };
-    CARDS.forEach(c => { if (cardColor[c.label]) c.color = cardColor[c.label]; });
+    // 卡片颜色跟「玩法 + 子指标」走，不再靠中文 label 匹配（label 一改就漏掉）
+    CARDS.forEach(c => {
+      const sc = c.sub && subColors[c.modeKey] ? subColors[c.modeKey][c.sub] : null;
+      c.color = sc || byKey[c.modeKey] || c.color;
+    });
   }
 
   function currentTheme() {

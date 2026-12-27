@@ -28,16 +28,21 @@ import json
 import re
 import sys
 
-# 四种玩法的键名 → 中文名（用于报错信息）
+# 五种玩法的键名 → 中文名（用于报错信息）
+# 4.8 起虚构叙事停更（历史数据保留），5.0 起新增「我见奇旅」（odyssey）
 MODES = {
     "chaosMemory": "混沌回忆",
     "apocalypticShadow": "末日幻影",
     "pureFiction": "虚构叙事",
     "divergentArbitration": "异相仲裁",
+    "odyssey": "我见奇旅",
 }
 
-# 异相仲裁有三个子指标，其余玩法只有 hp
-SUB_KEYS = ("knights", "king", "kingAbyss")
+# 有子指标、没有 hp 的玩法：异相仲裁（三骑士/王棋/绝境王棋）、我见奇旅（三个最终试炼）
+SUB_KEYS = {
+    "divergentArbitration": ("knights", "king", "kingAbyss"),
+    "odyssey": ("t1", "t2", "t3"),
+}
 
 # 版本号必须形如 1.0 / 2.7 / 4.5，且大版本 1~9、小版本 0~9
 VERSION_RE = re.compile(r"^\d\.\d$")
@@ -87,8 +92,8 @@ def check_values(data):
         for item in arr:
             ver = item.get("version", "?")
             values = []
-            if key == "divergentArbitration":
-                for sk in SUB_KEYS:
+            if key in SUB_KEYS:
+                for sk in SUB_KEYS[key]:
                     if sk not in item:
                         _fail(f"「{name}」版本 {ver} 缺少子指标字段 {sk}")
                     values.append((sk, item[sk]))

@@ -148,6 +148,34 @@ PHASE_OVERRIDE = {
         "hidden_inv": {"level": 4, "phase": 2, "k": 1.0, "share": 0.98},
         "note": "二相乐园 3 阶段，实测 1:1:2.35；第 2 条血隐藏贪饕 IV，条 = 该阶段 ×1.0，实耗 0.98",
     },
+    # ---- 5.0（测试服 4.8.51 数据包）：上游 PhaseList 全为 null，会把多阶段怪按单阶段算 ----
+    # 以下 5 只都只有 1 条血被算进来（body = ×1）；按实测补上阶段比例后总量按 Σ比例 放大。
+    # 年兽 / 欧泊 / 迷亡录音师 1:1 → 总量 ×2；夜光虫 1:3 → 总量 ×4（第 1 条血不变，第 2 条 = 3 倍）。
+    "6024010": {
+        "ratios": [1.0, 1.0],
+        "phase1_scale": 1.0,
+        "note": "「年兽」2 阶段，1:1（2026-12-27 用户指出；上游无 PhaseList）",
+    },
+    "8034020": {
+        "ratios": [1.0, 1.0],
+        "phase1_scale": 1.0,
+        "note": "「石心十人」盘剥欧泊 2 阶段，1:1（暂定，2026-12-27 用户指出；上游无 PhaseList）",
+    },
+    "3024024": {
+        "ratios": [1.0, 3.0],
+        "phase1_scale": 1.0,
+        "note": "火烌犹在的夜光虫 2 阶段，1:3（2026-12-27 用户指出；上游无 PhaseList）",
+    },
+    "6013010": {
+        "ratios": [1.0, 1.0],
+        "phase1_scale": 1.0,
+        "note": "迷亡录音师 2 阶段，1:1（2026-12-27 用户指出；上游无 PhaseList）",
+    },
+    "6014010": {
+        "ratios": [1.0, 1.0],
+        "phase1_scale": 1.0,
+        "note": "终局•迷亡录音师 2 阶段，1:1（与「迷亡录音师」同族，异相 13 骑士 1 出场）",
+    },
 }
 
 
@@ -233,6 +261,11 @@ def build_lookup_tables(ver):
     hard_level = load_reference(ver, "HardLevelGroup.json")
     elite_group = load_reference(ver, "EliteGroup.json")
     infinite_elite = load_reference(ver, "InfiniteEliteGroup.json")
+    # 我见奇旅的禁用命途/角色 / 试用角色 / 吉运角色要查名字与命途（缺了也别中断抓取）
+    try:
+        character = load_reference(ver, "character.json") or {}
+    except Exception:
+        character = {}
 
     hard_map = {}
     hard_rec = {}
@@ -255,6 +288,7 @@ def build_lookup_tables(ver):
         "hard_rec": hard_rec,
         "elite_rec": elite_rec,
         "inf_elite_rec": inf_elite_rec,
+        "character": character,
     }
 
 
@@ -737,6 +771,16 @@ def align_versions(result):
     return result
 
 
+def next_version(v):
+    """下一个游戏版本号：小版本最大到 .8，之后进位大版本（4.8 → 5.0）。
+    历史：3.8 → 4.0；4.8 → 5.0（2026-12-27 用户指出：4.8 之后是 5.0，不是 4.9）。
+    1.x/2.x 的 .6/.7 上限只影响很久以前的列表，外推只用在这里的「最新之后」。"""
+    major, minor = (int(x) for x in str(v).split(".")[:2])
+    if minor >= 8:
+        return f"{major + 1}.0"
+    return f"{major}.{minor + 1}"
+
+
 def extend_version(chaos_versions, idx):
     """索引超出混沌序列时，按相邻步长向前/向后延拓版本号"""
     if idx < 0:
@@ -748,14 +792,11 @@ def extend_version(chaos_versions, idx):
             major -= 1
             minor += 10
         return f"{major}.{minor}"
-    last = chaos_versions[-1]
-    major, minor = (int(x) for x in last.split("."))
+    cur = chaos_versions[-1]
     overflow = idx - (len(chaos_versions) - 1)
-    minor += overflow
-    while minor >= 10:
-        major += 1
-        minor -= 10
-    return f"{major}.{minor}"
+    for _ in range(max(0, overflow)):
+        cur = next_version(cur)
+    return cur
 
 def fetch_apocalyptic_shadow(ver, tables, details=None):
     """末日幻影：每赛季最高难度(难度04)，星启三路(或两路)血量总和"""
@@ -897,6 +938,261 @@ def fetch_pure_fiction(ver, tables, details=None):
             }
 
     data.sort(key=lambda x: int(x["seasonId"]))
+    return data
+
+
+# ---------------------------------------------------------------------------
+# 我见奇旅 (odyssey) — 5.0 起接替虚构叙事的终局玩法
+# ---------------------------------------------------------------------------
+# 只收「逆旅模式」难度下的三个「最终试炼」关卡（Ⅰ / Ⅱ / Ⅲ）：
+#   · 最终试炼Ⅰ / Ⅲ：两波硬打（4 只小怪 → 1 只 BOSS），Σ 全部怪物血量；
+#   · 最终试炼Ⅱ：虚构叙事式的 3 波（infinite 波次带 ability）：
+#       第 1 波剔除「途中的怪物们」（等价于虚构的「虚构集合体」，不单独记血），其余 Σ；
+#       第 2 / 3 波与虚构完全同口径：40% × 真 BOSS + 每种小怪 ×10。
+#     判据用「该关卡任一 infinite 波次带 ability」——Ⅰ / Ⅲ 的波次 ability 是空串。
+ODYSSEY_DIFFICULTY_KEY = "逆旅"
+ODYSSEY_TRIAL_PREFIX = "最终试炼"
+ODYSSEY_TRIAL_KEYS = ("t1", "t2", "t3")
+# 不单独计入血量的「集合体」类怪物（按名字剔除）：虚构叙事 / 我见奇旅共用
+ODYSSEY_AGGREGATE_NAMES = {"虚构集合体", "途中的怪物们"}
+
+# 命途 / 属性 → 中文（我见奇旅的禁用命途、禁用属性、角色面板用）
+PATH_CN = {
+    "Warrior": "毁灭", "Knight": "存护", "Mage": "智识", "Shaman": "同谐",
+    "Rogue": "巡猎", "Priest": "丰饶", "Warlock": "虚无", "Memory": "记忆",
+    "Elation": "欢愉", "Finality": "终末",
+}
+ELEM_CN = {
+    "Physical": "物理", "Fire": "火", "Ice": "冰", "Wind": "风",
+    "Thunder": "雷", "Lightning": "雷", "Quantum": "量子", "Imaginary": "虚数",
+}
+
+
+def _char_brief(cid, tables):
+    """角色 ID → {id, name, element, path}（头像/命途图标由前端按 id 拼 nanoka 静态资源）"""
+    chars = tables.get("character") or {}
+    c = chars.get(str(cid)) or {}
+    return {
+        "id": str(cid),
+        "name": clean_text(c.get("zh") or c.get("en") or f"角色 {cid}"),
+        "element": c.get("damageType"),
+        "path": c.get("baseType"),
+    }
+
+
+def _effect_list(items):
+    """关卡效果（buff / debuff）：{name, desc}，占位符按 param 渲染。"""
+    out = []
+    for e in (items or []):
+        if not isinstance(e, dict):
+            continue
+        name = clean_text(e.get("name") or "")
+        if not name:
+            continue
+        p = e.get("param")
+        params = p if isinstance(p, list) else ([p] if p is not None else [])
+        out.append({"name": name, "desc": format_tag_desc(e.get("desc") or "", params)})
+    return out
+
+
+def _target_text(t):
+    """挑战目标 / 基础目标：把 #1[i] 换成 param 并剥掉颜色标签。"""
+    if not isinstance(t, dict) or not t.get("name"):
+        return ""
+    p = t.get("param")
+    params = p if isinstance(p, list) else ([p] if p is not None else [])
+    return format_tag_desc(t["name"], params)
+
+
+def odyssey_rules(detail, tables):
+    """本期规则：禁用属性、禁用命途、不受限制角色、试用角色、增益角色（吉运）。"""
+    rules = {
+        "banPath": [{"key": str(k), "name": PATH_CN.get(str(k), str(k))}
+                    for k in (detail.get("ban_path") or [])],
+        "banElement": [{"key": str(k), "name": ELEM_CN.get(str(k), str(k))}
+                       for k in (detail.get("ban_element") or [])],
+        "exempt": [_char_brief(i, tables) for i in (detail.get("exempt_avatar") or [])],
+        "trial": [_char_brief(i, tables) for i in (detail.get("trial_avatar") or [])],
+    }
+    fortune = []
+    for f in (detail.get("fortune_avatar") or []):
+        if isinstance(f, dict):
+            c = _char_brief(f.get("id"), tables)
+            c["level"] = int(f.get("level") or 0)
+            fortune.append(c)
+    rules["fortune"] = fortune
+    return rules
+
+
+def calc_odyssey_trial(level, tables, detail=None):
+    """我见奇旅 · 单个最终试炼的总血量（口径见上方注释）。
+
+    detail 传入列表时按波次收集明细（结构与虚构叙事一致：label/hp/rule/mul/monsters）。
+    """
+    inf = level.get("infinite_list") or {}
+    waves = [w for w in inf.values()
+             if isinstance(w, dict) and w.get("monster_group_id_list")]
+    waves.sort(key=lambda w: int(w.get("infinite_wave_id") or 0))
+    ev = (level.get("event_id_list") or [{}])[0] or {}
+    if not waves:
+        if not ev:
+            return 0.0
+        return event_total_hp(ev, tables, is_infinite=False, detail=detail)
+
+    hg = ev.get("hard_level_group", 0) or 0
+    lv = ev.get("level", 0) or 0
+    polluted, inv_level = parse_invasion(ev)
+    # 带无限波次词缀的关卡（最终试炼Ⅱ）走虚构口径；Ⅰ / Ⅲ 是两波硬打
+    pf_style = any(str(w.get("ability") or "").strip() for w in waves)
+
+    total = 0.0
+    for i, wave in enumerate(waves):
+        eg = wave.get("elite_group", 0)
+        bonus = wave_hp_bonus(wave)
+        entries = []
+        for mid in wave["monster_group_id_list"]:
+            if pf_style and monster_name(mid, tables) in ODYSSEY_AGGREGATE_NAMES:
+                continue          # 「途中的怪物们」= 虚构集合体：不单独记血
+            r = inv_level if mid in polluted else 0
+            p = calc_monster_hp_parts(mid, eg, hg, lv, tables,
+                                      is_infinite=True, infinite_bonus=bonus, invasion_level=r)
+            entries.append((mid, p))
+        if not entries:
+            continue
+
+        if (not pf_style) or i == 0:
+            # 普通关卡 / 虚构式首波：Σ(单只血量 × 数量)
+            wave_total = sum(p["hp"] for _, p in entries)
+            rule = None if not pf_style else "sum_first"
+            agg = {}
+            for mid, p in entries:
+                a = agg.setdefault(mid, {"hp": p["hp"], "parts": p, "count": 0})
+                a["count"] += 1
+            rows = [
+                monster_entry(mid, a["hp"], inv_level if mid in polluted else 0, tables,
+                              count=a["count"], parts=a["parts"])
+                for mid, a in agg.items()
+            ]
+        else:
+            # 虚构式第 2 / 3 波：真 BOSS 只计 40%、每种小怪按 10 只计
+            mid_hp, mid_parts, mid_count = {}, {}, {}
+            for mid, p in entries:
+                mid_hp[mid] = p["hp"]
+                mid_parts[mid] = p
+                mid_count[mid] = mid_count.get(mid, 0) + 1
+            boss_mid = max(mid_hp, key=lambda m: mid_hp[m])
+            boss_hp = mid_hp[boss_mid]
+            others = [hp for m, hp in mid_hp.items() if m != boss_mid]
+            second_max = max(others) if others else 0
+            if boss_hp > second_max * 5:
+                minion_total = 10.0 * sum(hp for m, hp in mid_hp.items() if m != boss_mid)
+                wave_total = 0.4 * boss_hp + minion_total
+                rule = "boss40"
+                rows = []
+                for mid, hp in mid_hp.items():
+                    inv = inv_level if mid in polluted else 0
+                    if mid == boss_mid:
+                        rows.append(monster_entry(mid, hp, inv, tables,
+                                                  contribution=0.4 * hp, count=1, parts=mid_parts[mid]))
+                    else:
+                        rows.append(monster_entry(mid, hp, inv, tables,
+                                                  contribution=10.0 * hp, count=10, parts=mid_parts[mid]))
+            else:
+                wave_total = sum(hp * mid_count[m] for m, hp in mid_hp.items())
+                rule = "sum_all"
+                rows = [
+                    monster_entry(mid, hp, inv_level if mid in polluted else 0, tables,
+                                  count=mid_count[mid], parts=mid_parts[mid])
+                    for mid, hp in mid_hp.items()
+                ]
+
+        total += wave_total
+        if detail is not None:
+            detail.append({
+                "label": f"波次 {i + 1}",
+                "hp": round(wave_total),
+                "rule": rule,
+                "mul": round(wave_multiplier(eg, bonus, tables, True), 3),
+                "monsters": rows,
+            })
+    return total
+
+
+def fetch_odyssey(ver, tables, chaos=None, details=None):
+    """我见奇旅：只收「逆旅模式」下的三个最终试炼关卡。
+
+    版本号与混沌回忆对齐：两边 begin 日期相同（通常差 1 秒），
+    用 chaos 已定好的 version 反查，未来新赛季不用手工登记。
+    """
+    summary = load_reference(ver, "maze_odyssey.json") or {}
+    maze = load_reference(ver, "maze.json") or {}
+    ver_by_day = {}
+    for c in (chaos or []):
+        b = str((maze.get(str(c.get("seasonId"))) or {}).get("begin") or "")[:10]
+        if b:
+            ver_by_day[b] = c.get("version")
+
+    data = []
+    for season_id, info in summary.items():
+        name = clean_text((info or {}).get("zh") or "")
+        if not name:
+            continue
+        detail = fetch_json(f"{STATIC}/{ver}/zh/odyssey/{season_id}.json")
+        if not isinstance(detail, dict):
+            continue
+        diff = next((d for d in (detail.get("difficulty") or [])
+                     if ODYSSEY_DIFFICULTY_KEY in str(d.get("name") or "")), None)
+        if not diff:
+            print(f"  · 我见奇旅 {season_id}（{name}）缺「{ODYSSEY_DIFFICULTY_KEY}模式」难度，跳过")
+            continue
+        levels = [l for l in (diff.get("level") or [])
+                  if str(l.get("name") or "").startswith(ODYSSEY_TRIAL_PREFIX)]
+        levels.sort(key=lambda l: int(l.get("order") or 0))
+        if len(levels) != 3:
+            print(f"  · 我见奇旅 {season_id}（{name}）最终试炼关卡数 = {len(levels)}（预期 3）")
+
+        day = str((info or {}).get("begin") or detail.get("begin_time") or "")[:10]
+        version = ver_by_day.get(day, "")
+        if not version:
+            print(f"  · 我见奇旅 {season_id}（{name}）begin={day} 找不到同批开放的混沌赛季，版本号留空")
+
+        item = {"version": version, "seasonId": str(season_id), "name": name, "hp": 0}
+        groups = [] if details is not None else None
+        total = 0.0
+        for i, lv in enumerate(levels[:3]):
+            key = ODYSSEY_TRIAL_KEYS[i]
+            wd = [] if details is not None else None
+            hp = calc_odyssey_trial(lv, tables, detail=wd)
+            lname = clean_text(lv.get("name") or key)
+            item[key] = round(hp)
+            total += hp
+            if details is not None:
+                targets = []
+                for lbl, fld in (("基础目标", "target"), ("挑战目标", "challenge_target")):
+                    txt = _target_text(lv.get(fld))
+                    if txt:
+                        targets.append({"label": lbl, "text": txt})
+                unit = {
+                    "label": lname, "hp": round(hp), "waves": wd,
+                    "buffs": _effect_list(lv.get("buff")),
+                    "debuffs": _effect_list(lv.get("debuff")),
+                    "targets": targets,
+                }
+                groups.append({"key": key, "label": lname, "hp": round(hp), "units": [unit]})
+        item["hp"] = round(total)
+        data.append(item)
+        if details is not None:
+            rules = odyssey_rules(detail, tables)
+            rules["modeName"] = clean_text(diff.get("name") or "")
+            rules["avatarCount"] = diff.get("avatar_count")
+            details[str(season_id)] = {
+                "name": name,
+                "total": round(total),
+                "rules": rules,
+                "groups": groups,
+            }
+
+    data.sort(key=lambda x: version_sort_key(x["version"] or "0"))
     return data
 
 
@@ -1147,7 +1443,10 @@ def tag_debuffs(group):
 # 不登记就不入表，只在日志里提示；登记后按 赛季ID → 版本号 入表。
 # 2026-11-20：赛季 12（喜笑与悲泣 / 贪欢的神颅）登记为 4.8 —— 前端默认只显示正式服，
 # 它会落在「含测试服」视图里，正式服视图看不到。等 nanoka 正式分配后可保留（值相同）。
-PEAK_VERSION_FIX = {"12": "4.8"}
+# 2026-12-27：赛季 13（逆行恶童）登记为 5.0 —— 4.8 之后是 5.0，不是 4.9。
+#   同一天 unknown 桶里同时有 [12, 13]，旧代码只取 ids[0]（=12），13 被静默丢掉，
+#   这就是「5.0 的异相仲裁没抓出来」的直接原因；下面改成逐个登记。
+PEAK_VERSION_FIX = {"12": "4.8", "13": "5.0"}
 
 # 上游个别赛季的 name 是占位串：赛季 8 的 name 写成「<unbreak>4.4</unbreak>异相仲裁」，
 # 清完标签就是「4.4异相仲裁」，不是赛季名。这里按 赛季ID → 正式名 覆盖，
@@ -1173,17 +1472,22 @@ def fetch_divergent_arbitration(ver, tables, live_versions, details=None):
 
     data = []
     unassigned = []
+    # versionMap → [(版本号, 赛季ID)]。unknown 桶可能有多个赛季（2026-12-27 实测 [12, 13]），
+    # 必须逐个按 PEAK_VERSION_FIX 登记——以前只取 ids[0]，13 就这么被静默丢掉了。
+    resolved = []
     for version, ids in version_map.items():
         if version == "unknown":
-            # 上游没分配版本号的新赛季：只在显式登记后才入表
-            fixed = PEAK_VERSION_FIX.get(str(ids[0]))
-            if not fixed:
-                unassigned.append(str(ids[0]))
-                continue
-            version = fixed
-        elif version not in live_versions:
-            continue
-        season_id = str(ids[0])
+            for sid in (ids or []):
+                fixed = PEAK_VERSION_FIX.get(str(sid))
+                if not fixed:
+                    unassigned.append(str(sid))
+                    continue
+                resolved.append((fixed, str(sid)))
+        elif version in live_versions:
+            resolved.append((version, str(ids[0])))
+    resolved.sort(key=lambda x: (version_sort_key(x[0]), int(x[1]) if x[1].isdigit() else 0))
+
+    for version, season_id in resolved:
         detail = fetch_json(f"{STATIC}/{ver}/zh/peak/{season_id}.json")
         if not isinstance(detail, dict):
             continue
@@ -1546,7 +1850,7 @@ def verify_details(result, details_by_mode):
 
             # 2) 组/路 → 主数据
             patched = bool(item.get("overrideNote"))
-            if mode_key == "divergentArbitration":
+            if mode_key in ("divergentArbitration", "odyssey"):
                 for g in units:
                     us = sum(u.get("hp", 0) for u in (g.get("units") or []))
                     if not close(us, g.get("hp", 0), max(2.0, len(g.get("units") or []))):
@@ -1648,13 +1952,15 @@ def _test_values(result, details_by_mode=None):
         return {}
     tv = vers[-1]
     out, units = {}, {}
-    for key in ("chaosMemory", "apocalypticShadow", "pureFiction", "divergentArbitration"):
+    for key in ("chaosMemory", "apocalypticShadow", "pureFiction", "divergentArbitration", "odyssey"):
         for p in (result.get(key) or {}).get("data") or []:
             if str(p.get("version")) != str(tv):
                 continue
             if key == "divergentArbitration":
                 out[key] = {"knights": p.get("knights"), "king": p.get("king"),
                             "kingAbyss": p.get("kingAbyss")}
+            elif key == "odyssey":
+                out[key] = {"hp": p.get("hp"), "t1": p.get("t1"), "t2": p.get("t2"), "t3": p.get("t3")}
             else:
                 out[key] = {"hp": p.get("hp")}
             if details_by_mode:
@@ -1705,7 +2011,14 @@ def build_test_diff(result, out_path, details_by_mode=None):
                 prev = rec
 
     diff = None
-    if prev:
+    # 只比「同一个测试服版本」：包号升了但测试版本号也换了（如 4.8 → 5.0）时，
+    # 上一包记的是旧版本的数据，拿来对比会得出 -32% / -47% 这种无意义的结论
+    # （2026-12-27 从 4.8 包切 5.0 时踩到）。等同版本的下一个包再比。
+    prev_same_ver = prev is not None and str(prev.get("version")) == str(cur["version"])
+    if prev is not None and not prev_same_ver:
+        print(f"  测试服版本从 {prev.get('version')} 变为 {cur['version']}（包 {prev.get('package')} → {cur_pkg}）："
+              f"跨版本不做对比，等下一个数据包再比")
+    if prev is not None and prev_same_ver:
         changes = {}
         for key, vals in (cur.get("values") or {}).items():
             old = (prev.get("values") or {}).get(key) or {}
@@ -1751,6 +2064,7 @@ def build_test_diff(result, out_path, details_by_mode=None):
         added = True
     else:
         added = False
+    rec["version"] = cur["version"]
     rec["values"] = cur["values"]
     rec["units"] = cur["units"]
     snaps.sort(key=lambda r: _pkg_tuple(r.get("package")))
@@ -1785,9 +2099,14 @@ def main():
     print("参考数据已加载: monstervalue / HardLevelGroup / EliteGroup / InfiniteEliteGroup")
 
     live_versions = detect_live_versions(ver)
+    # 「正式服」以数据包号前两段为准（4.8.51 → 4.8）：上游 maze/version.json 常滞后，
+    # 不能只拿它反推（本轮 version.json 只写到 4.7，会把 4.8 当成测试服藏起来）。
+    pkg_live = ".".join(str(ver).split(".")[:2])
+    if pkg_live not in live_versions:
+        live_versions.add(pkg_live)
     print(f"正式服版本(live): {sorted(live_versions, key=version_sort_key)}")
     live_now_versions, test_versions = classify_versions(ver)
-    print(f"已上线(≤ 数据包版本 {'.'.join(ver.split('.')[:2])}): "
+    print(f"已上线(≤ 数据包版本 {pkg_live}): "
           f"{sorted(live_now_versions, key=version_sort_key)[-4:]}")
     print(f"测试服(未上线): {sorted(test_versions, key=version_sort_key)}")
 
@@ -1796,50 +2115,56 @@ def main():
         "apocalypticShadow": {},
         "pureFiction": {},
         "divergentArbitration": {},
+        "odyssey": {},
     }
 
-    print("\n[1/4] 抓取混沌回忆...")
+    print("\n[1/5] 抓取混沌回忆...")
     chaos = fetch_chaos_memory(ver, tables, live_versions, details=details_by_mode["chaosMemory"])
     print(f"  -> {len(chaos)} 个版本")
 
-    print("[2/4] 抓取末日幻影...")
+    print("[2/5] 抓取末日幻影...")
     shadow = fetch_apocalyptic_shadow(ver, tables, details=details_by_mode["apocalypticShadow"])
     print(f"  -> {len(shadow)} 个赛季")
 
-    print("[3/4] 抓取虚构叙事...")
+    print("[3/5] 抓取虚构叙事...")
     fiction = fetch_pure_fiction(ver, tables, details=details_by_mode["pureFiction"])
     print(f"  -> {len(fiction)} 个赛季")
 
-    print("[4/4] 抓取异相仲裁...")
+    print("[4/5] 抓取异相仲裁...")
     peak = fetch_divergent_arbitration(ver, tables, live_versions, details=details_by_mode["divergentArbitration"])
     print(f"  -> {len(peak)} 个版本")
+
+    print("[5/5] 抓取我见奇旅（逆旅模式 · 三个最终试炼）...")
+    odyssey = fetch_odyssey(ver, tables, chaos=chaos, details=details_by_mode["odyssey"])
+    print(f"  -> {len(odyssey)} 个赛季")
 
     result = {
         "meta": {
             "dataVersion": ver,
             "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
             "source": SITE,
-            # 「正式服」以今天真正上线的版本为准（4.7 的 live_begin 在未来，属测试服）
-            "liveVersion": max(live_now_versions, key=version_sort_key) if live_now_versions else None,
+            # 「正式服」= 数据包号前两段（4.8.51 → 4.8）。版号本身已说明正式服客户端版本，
+            # 不以 live_begin 为准（4.7 的混沌 live_begin 在 12-14，但 4.7 版本 11 月就上线了）。
+            "liveVersion": pkg_live,
             "testVersions": [],
         },
         "chaosMemory": {"name": "混沌回忆", "data": chaos},
         "apocalypticShadow": {"name": "末日幻影", "data": shadow},
         "pureFiction": {"name": "虚构叙事", "data": fiction},
         "divergentArbitration": {"name": "异相仲裁", "data": peak},
+        "odyssey": {"name": "我见奇旅", "data": odyssey},
     }
 
     result = align_versions(result)
 
     # ---- 测试服版本清单（前端「仅正式服 / 含测试服」开关的判据）----
-    # 除了版本表里 live_begin 在未来的那些，还要补上「表里没有、靠外推得到的版本」
-    # （末日幻影的 4.8 就是这种：seasonId 超出混沌序列，versions 靠 extend_version 推出）。
-    max_live = max(live_now_versions, key=version_sort_key) if live_now_versions else None
-    if max_live:
-        for key in ("chaosMemory", "apocalypticShadow", "pureFiction", "divergentArbitration"):
-            for p in (result.get(key) or {}).get("data") or []:
-                if version_sort_key(str(p.get("version") or "0")) > version_sort_key(max_live):
-                    test_versions.add(str(p["version"]))
+    # 版本号比数据包前两段（pkg_live）更新的都算测试服：
+    # 4.8.51 包里 5.0 的混沌/末日/异相/我见奇旅 → 5.0 进测试服清单，4.8 仍是正式服。
+    max_live = pkg_live
+    for key in ("chaosMemory", "apocalypticShadow", "pureFiction", "divergentArbitration", "odyssey"):
+        for p in (result.get(key) or {}).get("data") or []:
+            if version_sort_key(str(p.get("version") or "0")) > version_sort_key(max_live):
+                test_versions.add(str(p["version"]))
     result["meta"]["testVersions"] = sorted(test_versions, key=version_sort_key)
     print(f"测试服数据点(前端可隐藏): {result['meta']['testVersions']}")
 
@@ -1964,7 +2289,7 @@ def print_summary(result):
     print("\n" + "=" * 60)
     print("数据摘要")
     print("=" * 60)
-    for key in ("chaosMemory", "apocalypticShadow", "pureFiction", "divergentArbitration"):
+    for key in ("chaosMemory", "apocalypticShadow", "pureFiction", "divergentArbitration", "odyssey"):
         mode = result[key]
         d = mode["data"]
         if not d:
@@ -1975,6 +2300,13 @@ def print_summary(result):
             last = d[-1]
             print(f"{mode['name']}: {len(d)}版本  首[{first['version']}] 骑士={first['knights']:,} 王棋={first['king']:,} 绝境={first['kingAbyss']:,}")
             print(f"            末[{last['version']}] 骑士={last['knights']:,} 王棋={last['king']:,} 绝境={last['kingAbyss']:,}")
+        elif key == "odyssey":
+            first = d[0]
+            last = d[-1]
+            print(f"{mode['name']}: {len(d)}赛季  首[{first['version']}] 合计={first['hp']:,}"
+                  f"（{first.get('t1', 0):,} / {first.get('t2', 0):,} / {first.get('t3', 0):,}）")
+            print(f"            末[{last['version']}] 合计={last['hp']:,}"
+                  f"（{last.get('t1', 0):,} / {last.get('t2', 0):,} / {last.get('t3', 0):,}）")
         else:
             first = d[0]
             last = d[-1]
