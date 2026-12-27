@@ -110,15 +110,20 @@ def invasion_spent(level):
 # BOSS 阶段比例修正（上游 monstervalue 的 PhaseList 与游戏内实测不符时用）
 # ---------------------------------------------------------------------------
 # key = monstervalue 键（怪物 ID 前 7 位）
-#   ratios       : 各阶段血条比例，取代上游 PhaseList
+#   ratios       : 各阶段血条比例 —— **仅在上游 PhaseList 缺失时兜底**
 #   phase1_scale : 实测第一阶段 / 上游算出第一阶段 的修正系数（上游基础值偏低时用）
+#   force        : True 时无视上游 PhaseList，强制用这里的比例（上游本身配错时才加）
+#
+# 2026-12-27 起 resolve_phases 改为「上游优先」：数据包补上 PhaseList 就用上游值
+# （例：4.8.51 里亚婆离 5034010 后来补了 2 阶段 [1, 2]），不再用本地推算盖掉。
 PHASE_OVERRIDE = {
-    # 亚婆离：上游 MaxMonsterPhase / PhaseList 均为空（按单阶段处理），
-    # 但游戏内实测是两条血，第二条 = 第一条 × 2。
+    # 亚婆离：早先上游 MaxMonsterPhase / PhaseList 均为空（会被当单阶段），
+    # 当时按实测 1:2 兜底；2026-12-27 上游已补成 PhaseList [1, 2]，resolve_phases
+    # 会自动改用上游值。这条保留只为兼容上游又缺字段的情况，勿删。
     "5034010": {
         "ratios": [1.0, 2.0],
         "phase1_scale": 1.0,
-        "note": "亚婆离 2 阶段，实测比例 1:2",
+        "note": "亚婆离 2 阶段 1:2（上游已补 PhaseList，本项仅作缺失兜底）",
     },
     # 归寂：上游 PhaseList = [1.0, 1.0, 1.9]（和 3.9），与实测不符。
     # 实测三阶段 16,768,365 / 20,122,038 / 27,667,802，比例精确为 1 : 1.2 : 1.65。
@@ -128,7 +133,8 @@ PHASE_OVERRIDE = {
     "8015030": {
         "ratios": [1.0, 1.2, 1.65],
         "phase1_scale": 1.0,
-        "note": "归寂 3 阶段，实测比例 1:1.2:1.65",
+        "force": True,   # 上游 PhaseList [1, 1, 1.9] 与实测不符，必须强制覆盖
+        "note": "归寂 3 阶段，实测比例 1:1.2:1.65（上游配错，force 覆盖）",
     },
     # 二相乐园（「将杀王棋」，怪 503501202；页面名「贪欢的神颅」）：
     # 上游 MaxMonsterPhase / PhaseList 均为 null，会被静默当成单阶段，
@@ -182,14 +188,20 @@ PHASE_OVERRIDE = {
 def resolve_phases(mv_key, mv):
     """返回 (各阶段比例列表, 第一阶段修正系数)。
 
-    优先使用 PHASE_OVERRIDE 的实测比例，否则用上游 PhaseList。
+    **上游优先**：上游 PhaseList 有值就用它（数据包更新后上游会自行补全，
+    例如亚婆离 5034010 在 4.8.51 里补上了 [1, 2]）。
+    只有下面两种情况才退回 PHASE_OVERRIDE：
+      1. 上游 PhaseList 缺失（null / 空）—— 年兽、欧泊、夜光虫、录音师；
+      2. 上游配错且 override 标了 force —— 归寂（上游 [1,1,1.9] vs 实测 1:1.2:1.65）。
     """
     ov = PHASE_OVERRIDE.get(str(mv_key))
-    if ov:
-        return [float(x) for x in ov["ratios"]], float(ov.get("phase1_scale", 1.0))
     phase = (mv or {}).get("PhaseList") or []
     ratios = [float(p.get("phase_max_hp_ratio", 1) or 1) for p in phase]
-    return (ratios if ratios else [1.0]), 1.0
+    if ratios and not (ov and ov.get("force")):
+        return ratios, 1.0
+    if ov:
+        return [float(x) for x in ov["ratios"]], float(ov.get("phase1_scale", 1.0))
+    return [1.0], 1.0
 
 
 
