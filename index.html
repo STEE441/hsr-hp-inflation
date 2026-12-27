@@ -172,23 +172,42 @@ h1 { font-size: 22px; font-weight: 800; letter-spacing: 0.5px; }
 .up { color: var(--warn) !important; }
 .down { color: var(--ok) !important; }
 
-/* 我见奇旅 · 三试炼血量之和：三张试炼卡下方通栏一条，单独统计 */
+/* 我见奇旅 · 三试炼血量合计：三张试炼卡下方一条「汇总带」。
+   宽屏时不做成第 4 张等厚卡片（太宽会突兀）：浅渐变底 + 右渐隐色条，中间用三关构成条填满留白 */
 .kpi-total-wrap { margin: -8px 0 22px; }
 .kpi-card.kpi-total {
-  display: flex; align-items: center; gap: 10px 18px; flex-wrap: wrap;
-  padding: 13px 18px; cursor: pointer;
+  display: flex; align-items: center; gap: 10px 20px; flex-wrap: wrap;
+  padding: 12px 18px; cursor: pointer;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--mode-color) 10%, transparent), transparent 58%),
+    var(--bg-card);
+  border-color: color-mix(in srgb, var(--mode-color) 26%, var(--border));
 }
-.kpi-card.kpi-total:hover { transform: none; }
-.kpi-card.kpi-total .kpi-head { margin-bottom: 0; }
+.kpi-card.kpi-total:hover { transform: none; border-color: color-mix(in srgb, var(--mode-color) 45%, var(--border)); }
+.kpi-card.kpi-total::before {
+  background: linear-gradient(90deg,
+    var(--mode-color) 0%,
+    color-mix(in srgb, var(--mode-color) 35%, transparent) 45%,
+    transparent 85%);
+}
+.kpi-card.kpi-total .kpi-head { margin-bottom: 0; flex-wrap: wrap; row-gap: 3px; }
 .kpi-card.kpi-total .kpi-name { display: inline-flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.kpi-card.kpi-total .kpi-head { flex-wrap: wrap; row-gap: 3px; }
 .kpi-card.kpi-total .kpi-count { white-space: nowrap; }
-.kpi-total-note { font-size: 11px; font-weight: 600; color: var(--text-dim); }
-.kpi-card.kpi-total .kpi-hp { font-size: 21px; }
+.kpi-card.kpi-total .kpi-hp { font-size: 20px; }
 .kpi-card.kpi-total .kpi-sub { margin-top: 0; margin-left: auto; }
+/* 三关构成：色条 + 图例（试炼Ⅰ 2480.84 万 24.2% …） */
+.kpi-total-split { flex: 1 1 280px; min-width: 240px; max-width: 640px; margin: 0 2px; }
+.ts-bar { display: flex; height: 7px; border-radius: 4px; overflow: hidden; gap: 2px; background: rgba(148, 163, 184, 0.14); }
+.ts-bar span { display: block; height: 100%; min-width: 4px; }
+.ts-legend { display: flex; flex-wrap: wrap; gap: 3px 16px; margin-top: 6px; font-size: 11.5px; color: var(--text-muted); line-height: 1.4; }
+.ts-legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.ts-legend i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+.ts-legend b { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
+.ts-legend em { font-style: normal; color: var(--text-dim); font-variant-numeric: tabular-nums; }
 @media (max-width: 820px) {
   .kpi-card.kpi-total .kpi-sub { margin-left: 0; }
   .kpi-card.kpi-total .kpi-hp { font-size: 19px; }
+  .kpi-total-split { display: none; }   /* 窄屏保持原来的紧凑单行 */
 }
 
 /* 固定三列（宽屏），窄屏降级为单列 */
@@ -640,32 +659,37 @@ table.dl-table {
 }
 .ody-rules-title small { font-size: 11px; font-weight: 600; color: var(--text-dim); }
 .ody-rules-grid { display: grid; gap: 9px; }
-.ody-rl { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
-.ody-k {
-  flex: 0 0 auto; min-width: 96px; font-size: 12px; font-weight: 700;
-  color: var(--text-muted); line-height: 26px; white-space: nowrap;
+/* 两列网格：标签一列（只占文字宽度）、内容一列；内容换行时不掉到标签下方 */
+.ody-rl {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 10px; align-items: start;
 }
-.ody-ban { display: inline-flex; align-items: center; gap: 6px; height: 26px; }
-.ody-ban img { width: 20px; height: 20px; display: block; }
+.ody-k {
+  min-width: 56px; height: 36px; line-height: 36px;   /* 4 个字约 50px，留 6px 余量 */
+  font-size: 12.5px; font-weight: 700;
+  color: var(--text-muted); white-space: nowrap;
+}
+.ody-ban { display: inline-flex; align-items: center; gap: 7px; height: 36px; }
+.ody-ban img { width: 24px; height: 24px; display: block; }
 /* nanoka 的命途图标是纯白线条（#fff），浅色底上等于隐形 → 反成深色 */
 :root[data-theme="light"] .ody-ban img.ic-path { filter: brightness(0); opacity: 0.72; }
-.ody-ban b { font-size: 12.5px; font-weight: 700; color: var(--text); }
-.ody-chars { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+.ody-ban b { font-size: 13.5px; font-weight: 700; color: var(--text); }
+.ody-chars { display: flex; flex-wrap: wrap; gap: 6px 8px; }
 .ody-char {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 2px 8px 2px 2px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 3px 11px 3px 3px; border-radius: 999px;
   background: rgba(148, 163, 184, 0.10);
 }
 .ody-ava {
-  width: 24px; height: 24px; border-radius: 50%; display: block;
+  width: 30px; height: 30px; border-radius: 50%; display: block;
   background: var(--bg-card-2); object-fit: cover;
 }
-.ody-char-nm { font-size: 12px; font-weight: 600; color: var(--text); white-space: nowrap; }
+.ody-char-nm { font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; }
 .ody-lv {
-  font-style: normal; font-size: 10.5px; font-weight: 700; white-space: nowrap;
+  font-style: normal; font-size: 11px; font-weight: 700; white-space: nowrap;
   color: var(--dl-accent, var(--accent));
   background: var(--dl-accent-soft, rgba(56,189,248,.15));
-  padding: 0 5px; border-radius: 4px;
+  padding: 1px 6px; border-radius: 4px;
 }
 
 /* 主图空数据提示（例：只用正式服视图看 5.0 的我见奇旅） */
@@ -753,8 +777,10 @@ table.dl-table {
   .dl-group-note { font-size: 12px; }
   .dl-group-note .pct { font-size: 12px; }
   .ody-rules { padding: 10px 10px; }
-  .ody-k { min-width: 80px; font-size: 11.5px; }
-  .ody-char-nm { font-size: 11.5px; }
+  .ody-k { min-width: 56px; font-size: 12px; }
+  .ody-char-nm { font-size: 12px; }
+  .ody-ava { width: 27px; height: 27px; }
+  .ody-ban img { width: 22px; height: 22px; }
   .db-n, .tg-k { font-size: 11.5px; }
   .db-d, .tg-v { font-size: 11.5px; }
   /* 完整数字在 375px 下会换行，缩到 20px 并收紧数值框，让「全部 3 组 275,619,836」同排 */
@@ -1339,7 +1365,7 @@ footer a { color: var(--text-muted); }
     { modeKey: "odyssey",              label: "最终试炼Ⅰ", hpKey: "t1",      sub: "t1",        color: "#f472b6", grid: "ody"  },
     { modeKey: "odyssey",              label: "最终试炼Ⅱ", hpKey: "t2",      sub: "t2",        color: "#c084fc", grid: "ody"  },
     { modeKey: "odyssey",              label: "最终试炼Ⅲ", hpKey: "t3",      sub: "t3",        color: "#2dd4bf", grid: "ody"  },
-    { modeKey: "odyssey",              label: "三试炼血量之和", hpKey: "hp", sub: "hp",        color: "#f43f5e", grid: "odySum", note: "最终试炼Ⅰ + Ⅱ + Ⅲ" },
+    { modeKey: "odyssey",              label: "三试炼血量合计", hpKey: "hp", sub: "hp",        color: "#f43f5e", grid: "odySum", total: true },
     { modeKey: "divergentArbitration", label: "三骑士",   hpKey: "knights",   sub: "knights",   color: "#34d399", grid: "arb"  },
     { modeKey: "divergentArbitration", label: "王棋",     hpKey: "king",      sub: "king",      color: "#fb923c", grid: "arb"  },
     { modeKey: "divergentArbitration", label: "绝境王棋", hpKey: "kingAbyss", sub: "kingAbyss", color: "#ef4444", grid: "arb"  },
@@ -1365,12 +1391,28 @@ footer a { color: var(--text-muted); }
       const rate = prevHp ? (lastHp - prevHp) / prevHp : null;
 
       const el = document.createElement("div");
-      el.className = "kpi-card" + (card.sub === "kingAbyss" ? " kpi-danger" : "") + (card.archived ? " kpi-archived" : "") + (card.note ? " kpi-total" : "");
+      el.className = "kpi-card" + (card.sub === "kingAbyss" ? " kpi-danger" : "") + (card.archived ? " kpi-archived" : "") + (card.total ? " kpi-total" : "");
       el.dataset.cardIndex = idx;
       el.style.setProperty("--mode-color", card.color);
+      // 我见奇旅合计条：中间放三关构成（色条 + 数值 + 占比），把长条的宽度用起来
+      let splitHtml = "";
+      if (card.total) {
+        const om = MODES.find(m => m.key === "odyssey");
+        const subs = ["t1", "t2", "t3"].map(k => subOf(om, k)).filter(Boolean);
+        const sumV = Number(last.hp) || 0;
+        if (sumV > 0) {
+          const rows = subs.map(s => ({ s, v: Number(last[s.key]) || 0 }));
+          splitHtml = `<div class="kpi-total-split" title="三关各自占合计的比例">` +
+            `<div class="ts-bar">${rows.map(r => `<span style="flex:${Math.max(r.v, 1)};background:${r.s.color}"></span>`).join("")}</div>` +
+            `<div class="ts-legend">${rows.map(r =>
+              `<span><i style="background:${r.s.color}"></i>${r.s.short} <b>${fmt(r.v)}</b><em>${(r.v / sumV * 100).toFixed(1)}%</em></span>`
+            ).join("")}</div></div>`;
+        }
+      }
       el.innerHTML = `
-        <div class="kpi-head"><span class="kpi-dot"></span><span class="kpi-name">${card.label}${card.note ? `<span class="kpi-total-note">${card.note}</span>` : ""}${card.archived ? `<span class="kpi-flag" title="4.8 是最后一期，之后由我见奇旅替代">往期</span>` : ""}</span><span class="kpi-count">${arr.length} ${card.modeKey === "odyssey" ? "个赛季" : "个版本"}</span></div>
+        <div class="kpi-head"><span class="kpi-dot"></span><span class="kpi-name">${card.label}${card.archived ? `<span class="kpi-flag" title="4.8 是最后一期，之后由我见奇旅替代">往期</span>` : ""}</span><span class="kpi-count">${arr.length} ${card.modeKey === "odyssey" ? "个赛季" : "个版本"}</span></div>
         <div class="kpi-hp">${fmt(lastHp)}<small> 当前血量</small></div>
+        ${splitHtml}
         <div class="kpi-sub">
           <span>总膨胀 <b class="${mult >= 10 ? "up" : ""}">${mult.toFixed(2)}×</b></span>
           <span>最近环比 <b class="${rate === null ? "" : rate > 0 ? "up" : "down"}">${rate === null ? "—" : fmtPct(rate)}</b></span>
