@@ -1409,9 +1409,20 @@ footer a { color: var(--text-muted); }
           ${(card.sub === "kingAbyss" && abyssMult(last))
             ? `<span>相对王棋 <b class="up">${abyssMult(last).toFixed(2)}×</b></span>` : ""}
         </div>`;
+      // 单击：切到该玩法/指标（曲线高亮）；再点一次「当前已选中的同一张卡」→ 打开最新一期明细。
+      // 这样既能一进来就切去看曲线，又不用在卡片上加按钮（视觉零改动），手机触屏连点两下同样生效。
+      el.title = "点击切换到该玩法/指标；再次点击打开最新一期明细";
       el.addEventListener("click", () => {
         const mi = MODES.findIndex(m => m.key === card.modeKey);
         if (mi < 0) return;
+        const m = MODES[mi];
+        const nextSub = m.subs ? (card.sub || defaultSub(m)) : null;
+        const curM = MODES[activeMode];
+        const curSub = curM && curM.subs ? (activeSubKey || defaultSub(curM)) : null;
+        if (activeMode === mi && curSub === nextSub) {
+          openDetail(arr.length - 1);
+          return;
+        }
         // 一次到位：避免「先重置子指标再切换」在同一帧 setOption 两次、把动画打断
         switchMode(mi, card.sub || null);
       });
