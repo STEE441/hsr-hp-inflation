@@ -367,12 +367,18 @@ def calc_monster_hp_parts(mid, elite_gid, hard_g, level, tables, is_infinite=Fal
     ratios, phase1_scale = resolve_phases(key, mv)
     ratios = [r * phase1_scale for r in ratios]
 
-    body = unit * sum(ratios)                 # 本体总血量（原算式，保持不变）
+    body_raw = unit * sum(ratios)             # 本体总血量（浮点，贪饕按它算）
     hp_last_phase = unit * ratios[-1]         # 最后一阶段血量（多阶段贪饕血条的基准）
-    phase_hp = [unit * r for r in ratios]     # 各阶段血量（仅用于展示拆分）
+    phase_hp_raw = [unit * r for r in ratios] # 各阶段血量（浮点）
+    # 展示用阶段：多阶段按「基准取整 × 比例」取整（见 round_phases），
+    # 且「本体血量」直接取阶段之和 —— 否则总量与阶段差 1 时上下对不上
+    # （例：夜光虫 1:3 总量 93,446,351 vs 阶段和 93,446,352）。
+    phase_hp = round_phases(phase_hp_raw, ratios)
+    body = float(sum(phase_hp)) if len(ratios) > 1 else body_raw
 
-    # 贪饕侵蚀：本体打死后多一条贪饕血条，按等级追加「等效消耗伤害」
-    inv_hp = invasion_extra_damage(body, hp_last_phase, len(ratios), invasion_level) if invasion_level else 0.0
+    # 贪饕侵蚀：本体打死后多一条贪饕血条，按等级追加「等效消耗伤害」。
+    # 贪饕仍用原始浮点 body / 末阶段，避免取整误差传进额外伤害。
+    inv_hp = invasion_extra_damage(body_raw, hp_last_phase, len(ratios), invasion_level) if invasion_level else 0.0
     inv_level_eff = int(invasion_level or 0)
     inv_after = len(ratios)   # 贪饕条出现在第几阶段之后（默认末阶段之后）
 
@@ -529,19 +535,35 @@ def monster_name(mid, tables):
     return m.get("zh") or m.get("en") or ""
 
 
-def round_phases(values, total=None):
-    """把各阶段血量取整。
+def round_phases(values, ratios=None):
+    """把各阶段血量取整：**先取整单阶段基准，再按比例放大**。
 
-    **逐阶段独立 round**，不能用累计取整：1 : 1 这种「两阶段本应完全相同」的配比，
-    累计取整会把 42,587,602.5 拆成 42,587,603 / 42,587,602（差 1），
-    和上游数据对不上（2026-12-04 用户截图指出，全站 56 只怪受影响）。
-
-    代价是 Σ(阶段) 可能与 round(Σ) 差 ±1，所以：
-      - 有贪饕条时，贪饕取「单只总量 − 阶段之和」，总数仍然严格自洽；
-      - 没有贪饕条时由调用方把「单只血量」改成阶段之和（见 monster_entry）。
+    不能逐阶段各自 round：1:2 / 1:3 这类整数比会差 1——例：
+      夜光虫 1:3  原始 23,361,587.75 / 70,084,763.25
+                   → 旧版 [23,361,588, 70,084,763]（二阶段少 1，应 = 3×）
+      亚婆离 1:2  原始 23,529,802.67 / 47,059,605.33
+                   → 旧版 [23,529,803, 47,059,605]（二阶段少 1，应 = 2×）
+    用户 2026-12-27 指出后改为：base = round(第一阶段/第一阶段比例)，
+    阶段 i = round(base × 该阶段比例)，这样 1:1 / 1:2 / 1:3 严格成比例，
+    非整数比（1.2 / 1.65 / 2.35）也与「基准 × 比例」四舍五入一致。
+    阶段之和就是本体血量（调用方用 ΣphaseHp），总量随阶段走、不再差 1。
     """
-    out = [int(round(float(v))) for v in values]
-    return out
+    vals = [float(v) for v in values]
+    if not vals:
+        return []
+    if all(float(v).is_integer() for v in vals):
+        return [int(v) for v in vals]
+    if len(vals) == 1:
+        return [int(round(vals[0]))]
+    if ratios and len(ratios) == len(vals):
+        r0 = float(ratios[0] or 0)
+        if r0 > 0:
+            base = round(vals[0] / r0)
+            return [int(round(base * float(r) / r0)) for r in ratios]
+    if vals[0]:
+        base = round(vals[0])
+        return [int(round(base * v / vals[0])) for v in vals]
+    return [int(round(v)) for v in vals]
 
 
 def monster_entry(mid, hp, invasion_level, tables, contribution=None, count=1, parts=None):
