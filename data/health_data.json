@@ -1,13 +1,55 @@
 {
   "meta": {
     "dataVersion": "4.8.51",
-    "generatedAt": "2026-12-27T15:19:33+0800",
+    "generatedAt": "2026-12-27T15:44:53+0800",
     "source": "https://hsr.nanoka.cc",
     "liveVersion": "4.8",
     "testVersions": [
       "5.0"
     ],
-    "testDiff": null
+    "testDiff": {
+      "version": "5.0",
+      "from": "4.8",
+      "to": "4.8.51",
+      "changes": {
+        "chaosMemory.hp": {
+          "old": 125751417,
+          "new": 85215450,
+          "pct": -32.23
+        },
+        "apocalypticShadow.hp": {
+          "old": 197690947,
+          "new": 175981822,
+          "pct": -10.98
+        },
+        "divergentArbitration.knights": {
+          "old": 105145379,
+          "new": 82890060,
+          "pct": -21.17
+        },
+        "divergentArbitration.king": {
+          "old": 137787083,
+          "new": 71905634,
+          "pct": -47.81
+        },
+        "divergentArbitration.kingAbyss": {
+          "old": 711159137,
+          "new": 304715450,
+          "pct": -57.15
+        }
+      },
+      "units": {},
+      "baselineKeys": [
+        "chaosMemory.hp",
+        "apocalypticShadow.hp",
+        "pureFiction.hp",
+        "divergentArbitration.knights",
+        "divergentArbitration.king",
+        "divergentArbitration.kingAbyss"
+      ],
+      "crossVersion": true,
+      "fromVersion": "4.8"
+    }
   },
   "chaosMemory": {
     "name": "混沌回忆",

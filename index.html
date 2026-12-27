@@ -1029,7 +1029,6 @@ footer a { color: var(--text-muted); }
       <span class="meta-chip">正式服 <b id="meta-live">—</b></span>
       <span class="meta-chip">更新于 <b id="meta-date">—</b></span>
       <button class="btn" id="btn-test" title="显示/隐藏测试服（未上线版本）数据">仅正式服</button>
-      <button class="btn" id="btn-diff" title="标注测试服这一版相对上一版数据包的变化" hidden>测试服改动</button>
       <button class="btn" id="btn-theme" title="切换日间/夜间模式">日间</button>
       <button class="btn btn-primary" id="btn-export">导出高清图</button>
     </div>
@@ -1137,7 +1136,7 @@ footer a { color: var(--text-muted); }
 <!-- 数据文件的版本号查询串用于破除浏览器缓存：数据定期抓取更新，
      若沿用固定的 URL，访问者可能长时间看到旧数据（早期因此出现过
      「虚构/末日版本号显示成 s 开头」的假象）。每次重新抓取后请同步更新此处的日期。 -->
-<script src="data/health_data.js?v=202612271519"></script>
+<script src="data/health_data.js?v=202612271544"></script>
 <script>
 (function () {
   "use strict";
@@ -1153,12 +1152,13 @@ footer a { color: var(--text-muted); }
   let showTest = false;
   try { showTest = localStorage.getItem("hsr-test") === "1"; } catch (e) { /* 隐私模式忽略 */ }
 
-  // ---------- 测试服版本改动（默认关闭，右上角按钮切换） ----------
-  // 数据由 scraper 写入 meta.testDiff：只跟「紧邻的上一数据包」比（4.7.55 ↔ 4.7.54），
-  // 只比测试服那一版（如 4.8）。changes 是玩法总量，units 是逐只怪的血量。
+  // ---------- 测试服版本改动（跟随「含测试服」开关，开着就默认显示变动比例） ----------
+  // 数据由 scraper 写入 meta.testDiff：基线优先同测试版本的上一包（4.8.52 ↔ 4.8.51），
+  // 首次进入新版本时退回上一版本（5.0 ↔ 4.8，只比总量）。changes 是玩法总量，
+  // units 是逐只怪的血量。不再单独设开关。
   const TEST_DIFF = (DATA.meta || {}).testDiff || null;
-  let showDiff = false;
-  try { showDiff = localStorage.getItem("hsr-diff") === "1"; } catch (e) { /* 隐私模式忽略 */ }
+  // 老数据没有 baselineKeys：按「可比」处理
+  const hasDiffBase = (key) => !TEST_DIFF || !TEST_DIFF.baselineKeys || TEST_DIFF.baselineKeys.includes(key);
 
   function diffKeyOf(key, sub) {
     // 有子指标的玩法（异相仲裁 / 我见奇旅）按子指标比对；普通玩法比 hp
@@ -1167,33 +1167,26 @@ footer a { color: var(--text-muted); }
 
   // 图表标注用：只有真的变了才标（没变就没必要在末点插一句话）
   function diffItem(key, sub) {
-    if (!showDiff || !TEST_DIFF || !TEST_DIFF.changes) return null;
-    const it = TEST_DIFF.changes[diffKeyOf(key, sub)];
-    return it ? Object.assign({}, it, {
+    if (!showTest || !TEST_DIFF || !TEST_DIFF.changes) return null;
+    const k = diffKeyOf(key, sub);
+    const it = TEST_DIFF.changes[k];
+    return (it && hasDiffBase(k)) ? Object.assign({}, it, {
       version: TEST_DIFF.version, from: TEST_DIFF.from, to: TEST_DIFF.to,
     }) : null;
   }
 
-  // 明细横幅用：没变也返回（按要求显示 0%），只是没有 old/new 可以提示
+  // 明细横幅用：没变也返回（按要求显示 0%），只是没有 old/new 可以提示；
+  // 上个版本还不存在的指标（如 5.0 我见奇旅）没有基线 → 不显示横幅
   function diffCtx(key, sub) {
-    if (!showDiff || !TEST_DIFF) return null;
-    const it = (TEST_DIFF.changes || {})[diffKeyOf(key, sub)] || null;
+    if (!showTest || !TEST_DIFF) return null;
+    const k = diffKeyOf(key, sub);
+    if (!hasDiffBase(k)) return null;
+    const it = (TEST_DIFF.changes || {})[k] || null;
     return {
       version: TEST_DIFF.version, from: TEST_DIFF.from, to: TEST_DIFF.to,
       pct: it ? it.pct : 0, old: it ? it.old : null, new: it ? it.new : null,
       changed: !!it,
     };
-  }
-
-  function syncDiffButton() {
-    const b = document.getElementById("btn-diff");
-    if (!b) return;
-    if (!TEST_DIFF) { b.hidden = true; return; }   // 还没有对比基线（首次上线）就不显示按钮
-    b.hidden = false;
-    b.classList.toggle("btn-on", showDiff);
-    b.title = "测试服 " + TEST_DIFF.version + "：与上一版数据包 " + TEST_DIFF.from + " 对比，点击"
-      + (showDiff ? "关闭" : "显示") + "改动标注"
-      + (showTest ? "" : "（当前只显示正式服，点击会一并打开「含测试服」）");
   }
 
   // 所有渲染都从这里取数据，别再直接读 DATA[key].data —— 否则开关会漏掉某几处
@@ -1209,8 +1202,8 @@ footer a { color: var(--text-muted); }
     b.textContent = showTest ? "含测试服" : "仅正式服";
     b.classList.toggle("btn-on", showTest);
     b.title = showTest
-      ? "当前包含测试服数据" + (TEST_VERSIONS.size ? `（${[...TEST_VERSIONS].join(" / ")}）` : "") + "，点击只显示正式服"
-      : "当前只显示正式服数据，点击显示测试服（未上线版本）数据";
+      ? "当前包含测试服数据" + (TEST_VERSIONS.size ? `（${[...TEST_VERSIONS].join(" / ")}）` : "") + "，并标注较上一版本的变动比例；点击只显示正式服"
+      : "当前只显示正式服数据，点击显示测试服（未上线版本）数据并标注较上一版本的变动比例";
   }
 
   const MODES = [
@@ -1421,8 +1414,6 @@ footer a { color: var(--text-muted); }
         if (mi < 0) return;
         // 一次到位：避免「先重置子指标再切换」在同一帧 setOption 两次、把动画打断
         switchMode(mi, card.sub || null);
-        // 顺手打开该玩法最新一期的详情页（和点曲线末点等价；arr 与 currentSeries 同源）
-        openDetail(arr.length - 1);
       });
       (grids[card.grid] || grids.main).appendChild(el);
     });
@@ -1652,7 +1643,7 @@ footer a { color: var(--text-muted); }
     // 测试服那一版相对上一数据包的改动：只在「含测试服」+「测试服改动」都打开、
     // 且最后一个点确实是测试服版本时才标，避免误标正式服的最后一期
     const lastItem = arr[arr.length - 1] || {};
-    const diffReady = showDiff && showTest && TEST_VERSIONS.has(String(lastItem.version));
+    const diffReady = showTest && !!TEST_DIFF && TEST_VERSIONS.has(String(lastItem.version));
     const xl = xLabels(arr);
 
     const series = draw.map(s => {
@@ -2375,9 +2366,10 @@ footer a { color: var(--text-muted); }
       backgroundColor: "transparent",
       tooltip: { trigger: "axis", backgroundColor: TIP_BG, extraCssText: "z-index:100;", confine: true, borderColor: BORDER, textStyle: { color: TXT }, valueFormatter: v => v.toFixed(2) + "×" },
       legend: { top: 0, itemGap: narrow ? 10 : 16, textStyle: { color: MUTED, fontSize: narrow ? 11 : 12 } },
-      grid: { left: 56, right: 24, top: narrow ? 64 : 46, bottom: 8, containLabel: true },
+      // 左边距与主图/分析图对齐（窄屏 2 / 桌面 12），Y 轴刻度贴左、不再留一大片空
+      grid: { left: narrow ? 2 : 12, right: narrow ? 6 : 16, top: narrow ? 68 : 54, bottom: 8, containLabel: true },
       xAxis: { type: "category", axisLabel: { show: false }, axisLine: { lineStyle: { color: BORDER } } },
-      yAxis: { type: "value", name: narrow ? "" : "相对倍数", nameTextStyle: { color: cssVar("--axis-text", "#cbd5e1"), fontSize: 13 }, axisLabel: { ...axisStyle, margin: 10 }, splitLine },
+      yAxis: { type: "value", name: narrow ? "" : "相对倍数", nameGap: 14, nameTextStyle: { color: cssVar("--axis-text", "#cbd5e1"), fontSize: 13, align: "left", padding: [0, 0, 0, -4] }, axisLabel: { ...axisStyle, margin: narrow ? 4 : 8 }, splitLine },
       series,
       animationDuration: 500,
     }, true);
@@ -2901,7 +2893,7 @@ footer a { color: var(--text-muted); }
     // 逐只怪的血量改动：只有「开关打开 + 看的正是测试服那一期」才参与查找。
     // key 与 scraper 的 _flatten_units 保持一致（玩法|组|关卡|波|第几只），不含赛季号，
     // 这样测试服换期（赛季号变了）也能对上；换怪的风险由 id 不同直接跳过。
-    const DU = (showDiff && TEST_DIFF && TEST_DIFF.units
+    const DU = (showTest && TEST_DIFF && TEST_DIFF.units
       && String(item.version) === String(TEST_DIFF.version)) ? TEST_DIFF.units : null;
     // 分组过滤（异相只显示选中那一项）会改变下标，所以先把原始下标钉在对象上
     allGroups.forEach((g, i) => { g.__gi = (g.__gi != null ? g.__gi : i); });
@@ -3170,7 +3162,6 @@ footer a { color: var(--text-muted); }
     renderCompare();
     renderNormStats();
     syncThemeButton();
-    syncDiffButton();
     syncTestButton();
   }
 
@@ -3207,20 +3198,6 @@ footer a { color: var(--text-muted); }
     if (lastDetail && mask && !mask.hidden) renderDetail(lastDetail.mode, lastDetail.item, lastDetail.payload);
   });
 
-  document.getElementById("btn-diff").addEventListener("click", () => {
-    // 只看正式服时点这个按钮什么也看不到，顺手把「含测试服」一起打开
-    if (!showTest) {
-      showTest = true;
-      try { localStorage.setItem("hsr-test", "1"); } catch (e) { /* 隐私模式忽略 */ }
-      renderAll();
-    }
-    showDiff = !showDiff;
-    try { localStorage.setItem("hsr-diff", showDiff ? "1" : "0"); } catch (e) { /* 隐私模式忽略 */ }
-    syncDiffButton();
-    renderMainChart();
-    const mask = document.getElementById("detail-modal");
-    if (lastDetail && mask && !mask.hidden) renderDetail(lastDetail.mode, lastDetail.item, lastDetail.payload);
-  });
 })();
 </script>
 </body>

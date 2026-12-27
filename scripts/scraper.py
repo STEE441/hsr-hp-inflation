@@ -2036,23 +2036,19 @@ def build_test_diff(result, out_path, details_by_mode=None):
         except Exception:
             snaps = []
 
-    # 只取「包号严格小于当前」里最大的那个 —— 不累积、不跨版本
+    # 基线：优先「同测试版本」里包号严格小于当前的最大包（4.8.52 vs 4.8.51）；
+    # 若当前测试版本是第一次出现（如 4.8 → 5.0），退回「包号严格小于当前的最大包」，
+    # 即拿测试服 5.0 与上一个版本 4.8 的数值比 —— 右上角开着「含测试服」时
+    # 曲线末点 / 明细横幅显示的就是这个「较上个小版本」的变动比例。
     cur_t = _pkg_tuple(cur_pkg)
-    prev = None
-    for rec in snaps:
-        if _pkg_tuple(rec.get("package")) < cur_t:
-            if prev is None or _pkg_tuple(rec.get("package")) > _pkg_tuple(prev.get("package")):
-                prev = rec
+    lower = [r for r in snaps if _pkg_tuple(r.get("package")) < cur_t]
+    same_ver = [r for r in lower if str(r.get("version")) == str(cur["version"])]
+    pool = same_ver or lower
+    prev = max(pool, key=lambda r: _pkg_tuple(r.get("package"))) if pool else None
+    cross_version = bool(prev) and str(prev.get("version")) != str(cur["version"])
 
     diff = None
-    # 只比「同一个测试服版本」：包号升了但测试版本号也换了（如 4.8 → 5.0）时，
-    # 上一包记的是旧版本的数据，拿来对比会得出 -32% / -47% 这种无意义的结论
-    # （2026-12-27 从 4.8 包切 5.0 时踩到）。等同版本的下一个包再比。
-    prev_same_ver = prev is not None and str(prev.get("version")) == str(cur["version"])
-    if prev is not None and not prev_same_ver:
-        print(f"  测试服版本从 {prev.get('version')} 变为 {cur['version']}（包 {prev.get('package')} → {cur_pkg}）："
-              f"跨版本不做对比，等下一个数据包再比")
-    if prev is not None and prev_same_ver:
+    if prev is not None:
         changes = {}
         for key, vals in (cur.get("values") or {}).items():
             old = (prev.get("values") or {}).get(key) or {}
@@ -2061,8 +2057,9 @@ def build_test_diff(result, out_path, details_by_mode=None):
                 if d:
                     changes[f"{key}.{field}"] = d
 
-        # 逐只怪：本体变了标 hp，阶段变了标 ph[i]，贪饕条变了标 inv
-        prev_units = prev.get("units") or {}
+        # 逐只怪：本体变了标 hp，阶段变了标 ph[i]，贪饕条变了标 inv。
+        # 跨版本（4.8 → 5.0）只比总量：阵容/关卡结构都换了，按位置对怪会误标。
+        prev_units = {} if cross_version else (prev.get("units") or {})
         units = {}
         for k, cv in (cur.get("units") or {}).items():
             pv = prev_units.get(k)
@@ -2083,10 +2080,20 @@ def build_test_diff(result, out_path, details_by_mode=None):
             if len(item) > 2:
                 units[k] = item
 
+        # 基线里有哪些指标（前端判断「这个指标在上个版本是否存在」：
+        # 新玩法如 5.0 我见奇旅没有基线 → 不显示 0% 横幅）
+        base_keys = []
+        for key, vals in (prev.get("values") or {}).items():
+            for field in vals:
+                base_keys.append(f"{key}.{field}")
         # 只要有任何一处变化就产出 diff；总量没变也要有（units 可能在内部此消彼长）
         if changes or units:
             diff = {"version": cur["version"], "from": prev.get("package"),
-                    "to": cur_pkg, "changes": changes, "units": units}
+                    "to": cur_pkg, "changes": changes, "units": units,
+                    "baselineKeys": base_keys}
+            if cross_version:
+                diff["crossVersion"] = True
+                diff["fromVersion"] = prev.get("version")
 
     # 本次快照：同一个数据包补全一次（早期记录没有 units，重跑时补齐；
     # 包号相同说明是同一份数据，数值不会变，刷新没有副作用）
@@ -2109,7 +2116,8 @@ def build_test_diff(result, out_path, details_by_mode=None):
 
     if diff:
         pct = ", ".join(f"{k} {v['pct']:+.2f}%" for k, v in list(diff["changes"].items())[:4])
-        print(f"  测试服对比: {diff['from']} → {diff['to']}，{len(diff['changes'])} 项总量变化"
+        cross = "（跨版本，只比总量）" if diff.get("crossVersion") else ""
+        print(f"  测试服对比: {diff['from']} → {diff['to']}{cross}，{len(diff['changes'])} 项总量变化"
               f"（{pct or '无'}）、{len(diff['units'])} 只怪有改动")
         for k, it in list(diff["units"].items())[:6]:
             print(f"    · {it['n']}({it['id']}) {k}：{it.get('hp') or it.get('inv') or it.get('ph')}")
