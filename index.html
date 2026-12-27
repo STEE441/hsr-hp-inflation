@@ -172,6 +172,25 @@ h1 { font-size: 22px; font-weight: 800; letter-spacing: 0.5px; }
 .up { color: var(--warn) !important; }
 .down { color: var(--ok) !important; }
 
+/* 我见奇旅 · 三试炼血量之和：三张试炼卡下方通栏一条，单独统计 */
+.kpi-total-wrap { margin: -8px 0 22px; }
+.kpi-card.kpi-total {
+  display: flex; align-items: center; gap: 10px 18px; flex-wrap: wrap;
+  padding: 13px 18px; cursor: pointer;
+}
+.kpi-card.kpi-total:hover { transform: none; }
+.kpi-card.kpi-total .kpi-head { margin-bottom: 0; }
+.kpi-card.kpi-total .kpi-name { display: inline-flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.kpi-card.kpi-total .kpi-head { flex-wrap: wrap; row-gap: 3px; }
+.kpi-card.kpi-total .kpi-count { white-space: nowrap; }
+.kpi-total-note { font-size: 11px; font-weight: 600; color: var(--text-dim); }
+.kpi-card.kpi-total .kpi-hp { font-size: 21px; }
+.kpi-card.kpi-total .kpi-sub { margin-top: 0; margin-left: auto; }
+@media (max-width: 820px) {
+  .kpi-card.kpi-total .kpi-sub { margin-left: 0; }
+  .kpi-card.kpi-total .kpi-hp { font-size: 19px; }
+}
+
 /* 固定三列（宽屏），窄屏降级为单列 */
 .kpi-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 820px) {
@@ -999,6 +1018,7 @@ footer a { color: var(--text-muted); }
     <span class="kpi-group-title">我见奇旅</span>
   </div>
   <div class="kpi-grid cols-3" id="kpi-grid-ody"></div>
+  <div class="kpi-total-wrap" id="kpi-ody-total" hidden></div>
 
   <div class="kpi-group-head" id="kpi-head-arb">
     <span class="kpi-group-title">异相仲裁</span>
@@ -1180,6 +1200,8 @@ footer a { color: var(--text-muted); }
         { key: "t1", name: "最终试炼Ⅰ", short: "试炼Ⅰ", color: "#f472b6", group: "trials" },
         { key: "t2", name: "最终试炼Ⅱ", short: "试炼Ⅱ", color: "#c084fc", group: "trials" },
         { key: "t3", name: "最终试炼Ⅲ", short: "试炼Ⅲ", color: "#2dd4bf", group: "trials" },
+        // 三关合计（= health_data 的 hp）：单独一个 group → 单线成图，与其他玩法的主曲线一致
+        { key: "hp", name: "三试炼合计", short: "合计", color: "#f43f5e", group: "total" },
       ],
     },
     { key: "apocalypticShadow", name: "末日幻影", color: "#facc15", hpKey: "hp" },
@@ -1317,11 +1339,12 @@ footer a { color: var(--text-muted); }
     { modeKey: "odyssey",              label: "最终试炼Ⅰ", hpKey: "t1",      sub: "t1",        color: "#f472b6", grid: "ody"  },
     { modeKey: "odyssey",              label: "最终试炼Ⅱ", hpKey: "t2",      sub: "t2",        color: "#c084fc", grid: "ody"  },
     { modeKey: "odyssey",              label: "最终试炼Ⅲ", hpKey: "t3",      sub: "t3",        color: "#2dd4bf", grid: "ody"  },
+    { modeKey: "odyssey",              label: "三试炼血量之和", hpKey: "hp", sub: "hp",        color: "#f43f5e", grid: "odySum", note: "最终试炼Ⅰ + Ⅱ + Ⅲ" },
     { modeKey: "divergentArbitration", label: "三骑士",   hpKey: "knights",   sub: "knights",   color: "#34d399", grid: "arb"  },
     { modeKey: "divergentArbitration", label: "王棋",     hpKey: "king",      sub: "king",      color: "#fb923c", grid: "arb"  },
     { modeKey: "divergentArbitration", label: "绝境王棋", hpKey: "kingAbyss", sub: "kingAbyss", color: "#ef4444", grid: "arb"  },
   ];
-  const KPI_GRIDS = { main: "kpi-grid", ody: "kpi-grid-ody", arb: "kpi-grid-arb" };
+  const KPI_GRIDS = { main: "kpi-grid", ody: "kpi-grid-ody", odySum: "kpi-ody-total", arb: "kpi-grid-arb" };
   const KPI_HEADS = { ody: "kpi-head-ody", arb: "kpi-head-arb" };
 
   function renderKPI() {
@@ -1342,11 +1365,11 @@ footer a { color: var(--text-muted); }
       const rate = prevHp ? (lastHp - prevHp) / prevHp : null;
 
       const el = document.createElement("div");
-      el.className = "kpi-card" + (card.sub === "kingAbyss" ? " kpi-danger" : "") + (card.archived ? " kpi-archived" : "");
+      el.className = "kpi-card" + (card.sub === "kingAbyss" ? " kpi-danger" : "") + (card.archived ? " kpi-archived" : "") + (card.note ? " kpi-total" : "");
       el.dataset.cardIndex = idx;
       el.style.setProperty("--mode-color", card.color);
       el.innerHTML = `
-        <div class="kpi-head"><span class="kpi-dot"></span><span class="kpi-name">${card.label}${card.archived ? `<span class="kpi-flag" title="4.8 是最后一期，之后由我见奇旅替代">往期</span>` : ""}</span><span class="kpi-count">${arr.length} ${card.modeKey === "odyssey" ? "个赛季" : "个版本"}</span></div>
+        <div class="kpi-head"><span class="kpi-dot"></span><span class="kpi-name">${card.label}${card.note ? `<span class="kpi-total-note">${card.note}</span>` : ""}${card.archived ? `<span class="kpi-flag" title="4.8 是最后一期，之后由我见奇旅替代">往期</span>` : ""}</span><span class="kpi-count">${arr.length} ${card.modeKey === "odyssey" ? "个赛季" : "个版本"}</span></div>
         <div class="kpi-hp">${fmt(lastHp)}<small> 当前血量</small></div>
         <div class="kpi-sub">
           <span>总膨胀 <b class="${mult >= 10 ? "up" : ""}">${mult.toFixed(2)}×</b></span>
@@ -1368,6 +1391,8 @@ footer a { color: var(--text-muted); }
       const h = document.getElementById(KPI_HEADS[k]);
       if (h) h.hidden = grids[k].children.length === 0;
     });
+    // 我见奇旅的「三试炼血量之和」通栏条：跟着该分组一起显隐
+    if (grids.odySum) grids.odySum.hidden = grids.ody.children.length === 0;
     markActiveCard();
   }
 
@@ -2743,9 +2768,9 @@ footer a { color: var(--text-muted); }
       <div class="ody-rules-grid">
         ${row("禁用属性", el ? `<div class="ody-chars">${el}</div>` : "")}
         ${row("禁用命途", pa ? `<div class="ody-chars">${pa}</div>` : "")}
-        ${row("不受限制的角色", chars(rules.exempt, false))}
+        ${row("豁免角色", chars(rules.exempt, false))}
         ${row("试用角色", chars(rules.trial, false))}
-        ${row("增益角色（吉运）", chars(rules.fortune, true))}
+        ${row("增益角色", chars(rules.fortune, true))}
       </div>
     </div>`;
   }
@@ -3043,9 +3068,9 @@ footer a { color: var(--text-muted); }
     // king / abyss 是一组「危险度递进」的暖色：王棋浅橙红 → 绝境红。
     // 我见奇旅（5.0）用玫粉系主色 ody；三个最终试炼 t1 玫粉 / t2 紫 / t3 青，互不混淆。
     dark:  { chaos: "#38bdf8", fiction: "#a78bfa", shadow: "#facc15", arb: "#34d399", king: "#fb923c", abyss: "#ef4444",
-             ody: "#f472b6", t1: "#f472b6", t2: "#c084fc", t3: "#2dd4bf" },
+             ody: "#f472b6", t1: "#f472b6", t2: "#c084fc", t3: "#2dd4bf", odySum: "#f43f5e" },
     light: { chaos: "#0284c7", fiction: "#7c3aed", shadow: "#b8860b", arb: "#059669", king: "#ea580c", abyss: "#dc2626",
-             ody: "#db2777", t1: "#db2777", t2: "#9333ea", t3: "#0d9488" },
+             ody: "#db2777", t1: "#db2777", t2: "#9333ea", t3: "#0d9488", odySum: "#e11d48" },
   };
 
   function applyPalette(theme) {
@@ -3063,7 +3088,7 @@ footer a { color: var(--text-muted); }
 
     const byKey = { chaosMemory: p.chaos, pureFiction: p.fiction, apocalypticShadow: p.shadow, odyssey: p.ody };
     const subColors = {
-      odyssey: { t1: p.t1, t2: p.t2, t3: p.t3 },
+      odyssey: { t1: p.t1, t2: p.t2, t3: p.t3, hp: p.odySum },
       divergentArbitration: { knights: p.arb, king: p.king, kingAbyss: p.abyss },
     };
     MODES.forEach(m => {
