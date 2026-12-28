@@ -359,12 +359,40 @@ h1 { font-size: 22px; font-weight: 800; letter-spacing: 0.5px; }
   background: var(--dl-accent-soft, rgba(56, 189, 248, 0.18));
  }
 .modal-sub .ms-sep { opacity: 0.4; }
+.modal-head-main { flex: 1; min-width: 0; }
+.modal-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; flex: none; }
 .modal-close {
-  margin-left: auto; flex: none; background: transparent; border: 1px solid var(--border);
+  flex: none; background: transparent; border: 1px solid var(--border);
   color: var(--text-muted); width: 30px; height: 30px; border-radius: 8px;
   font-size: 18px; line-height: 1; cursor: pointer;
 }
 .modal-close:hover { color: var(--text); border-color: var(--border-strong); }
+.modal-btn {
+  background: transparent; border: 1px solid var(--border); color: var(--text-muted);
+  height: 30px; padding: 0 10px; border-radius: 8px; font-size: 12px; font-weight: 700;
+  cursor: pointer; white-space: nowrap; transition: all .15s ease;
+}
+.modal-btn:hover { color: var(--text); border-color: var(--border-strong); }
+.modal-btn:disabled { opacity: .55; cursor: progress; }
+
+/* 明细导出：把克隆体放到遮罩里展开成完整长图再截（期间显示提示） */
+.export-mask {
+  position: fixed; inset: 0; z-index: 400; overflow: auto;
+  background: rgba(2, 6, 16, 0.72); padding: 18px 0 60px;
+}
+.export-tip {
+  position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 401;
+  background: var(--bg-card); border: 1px solid var(--border-strong); color: var(--text);
+  padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 700;
+  box-shadow: 0 4px 16px rgba(0,0,0,.35);
+}
+.export-stage { display: flex; justify-content: center; }
+.export-stage .modal-panel { flex: none; max-height: none !important; height: auto !important; }
+.export-stage .modal-body { overflow: visible !important; max-height: none !important; flex: none !important; }
+.dl-export-foot {
+  padding: 10px 18px 14px; border-top: 1px dashed var(--border);
+  font-size: 11px; line-height: 1.6; color: var(--text-dim);
+}
 .modal-body { padding: 16px 18px 24px; overflow: auto; }
 .dl-group { margin-bottom: 22px; }
 
@@ -754,6 +782,9 @@ table.dl-table {
 @media (max-width: 640px) {
   .modal-mask { padding: 0; }
   .modal-panel { width: 100%; max-height: 100dvh; height: 100dvh; border-radius: 0; border: none; }
+  .modal-head { padding: 12px 12px; }
+  .modal-btn { padding: 0 8px; font-size: 11.5px; height: 28px; }
+  .modal-close { width: 28px; height: 28px; }
   /* 手机竖屏：图宽只有 ~340，420 高会拉成瘦长条，压到 300 比例更舒展 */
   .chart { height: 300px; }
   .dl-table th, .dl-table td { padding: 5px 6px; font-size: 12px; }
@@ -1122,21 +1153,25 @@ footer a { color: var(--text-muted); }
 <div class="modal-mask" id="detail-modal" hidden>
   <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="detail-title">
     <div class="modal-head">
-      <div>
+      <div class="modal-head-main">
         <div class="modal-title" id="detail-title">—</div>
         <div class="modal-sub" id="detail-sub">—</div>
       </div>
-      <button class="modal-close" id="detail-close" aria-label="关闭明细">×</button>
+      <div class="modal-actions">
+        <button class="modal-btn" id="detail-export" title="把当前明细导出为高清长图（按当前屏幕的显示宽度）">导出高清图</button>
+        <button class="modal-close" id="detail-close" aria-label="关闭明细">×</button>
+      </div>
     </div>
     <div class="modal-body" id="detail-body"></div>
   </div>
 </div>
 
 <script src="assets/echarts.min.js"></script>
+<script src="assets/html2canvas.min.js"></script>
 <!-- 数据文件的版本号查询串用于破除浏览器缓存：数据定期抓取更新，
      若沿用固定的 URL，访问者可能长时间看到旧数据（早期因此出现过
      「虚构/末日版本号显示成 s 开头」的假象）。每次重新抓取后请同步更新此处的日期。 -->
-<script src="data/health_data.js?v=202612271544"></script>
+<script src="data/health_data.js?v=202612281849"></script>
 <script>
 (function () {
   "use strict";
@@ -1273,10 +1308,22 @@ footer a { color: var(--text-muted); }
   }
   refreshChartColors();
 
+  // 时间统一按北京时间展示：GitHub Actions 的 runner 是 UTC，早先数据里的
+  // generatedAt 带 +0000，直接 slice 会让早上 8 点前抓到的数据显示成前一天。
+  function cnTime(s) {
+    const t = String(s || "");
+    if (!t) return null;
+    const d = new Date(t.replace(/([+-]\d{2})(\d{2})$/, "$1:$2"));
+    if (isNaN(d.getTime())) return null;
+    const iso = new Date(d.getTime() + 8 * 3600 * 1000).toISOString();
+    return { date: iso.slice(0, 10), hm: iso.slice(11, 16) };
+  }
+
   // 元信息
   document.getElementById("meta-ver").textContent = DATA.meta.dataVersion;
   document.getElementById("meta-live").textContent = DATA.meta.liveVersion || "—";
-  document.getElementById("meta-date").textContent = (DATA.meta.generatedAt || "").slice(0, 10);
+  const _gen = cnTime(DATA.meta.generatedAt);
+  document.getElementById("meta-date").textContent = _gen ? _gen.date : "—";
 
   let activeMode = 0;
   let activeSubKey = null; // 异相仲裁的子指标（knights/king/kingAbyss）
@@ -1336,7 +1383,9 @@ footer a { color: var(--text-muted); }
   function viewportWidth() {
     return document.documentElement.clientWidth || window.innerWidth || 0;
   }
-  const isNarrow = () => viewportWidth() < 700;
+  // 导出高清图时临时关掉窄屏判断：不管当前是手机还是电脑，导出统一用宽屏布局
+  let exportingImage = false;
+  const isNarrow = () => !exportingImage && viewportWidth() < 700;
   // 把玩法主题色拆成几个透明度档位，供明细里分级填充使用。
   // 用 CSS color-mix 也可以，但显式算 rgba 兼容性更稳，也便于在 DevTools 里核对。
   function hexToRgba(hex, a) {
@@ -1706,10 +1755,10 @@ footer a { color: var(--text-muted); }
     const narrowMain = isNarrow();
 
     const animUpdate = {
-      // 形变过渡：同一曲线在新旧数据间平滑移动
-      animation: true,
-      animationDuration: 520,
-      animationDurationUpdate: 650,
+      // 形变过渡：同一曲线在新旧数据间平滑移动（导出高清图时关掉，保证截到的是终态）
+      animation: !exportingImage,
+      animationDuration: exportingImage ? 0 : 520,
+      animationDurationUpdate: exportingImage ? 0 : 650,
       animationEasing: "cubicOut",
       animationEasingUpdate: "cubicInOut",
       // animationThreshold 是「超过多少个数据点时放弃动画」的阈值，默认 2000。
@@ -3011,16 +3060,249 @@ footer a { color: var(--text-muted); }
     if (e.key === "Escape") closeDetail();
   });
 
-  function exportChart(chart, filename) {
-    const url = chart.getDataURL({ type: "png", pixelRatio: 3, backgroundColor: BG });
+  // ---------- 导出高清图 ----------
+  // 主图：不管当前是手机还是电脑，统一渲染到 1400 逻辑宽的导出画布（×2 像素 = 2800px PNG），
+  // 带上标题 / 玩法 / 图例 / 数据版本 / 更新时间 / 口径说明；手机上导出的图不再又窄又长。
+  // 明细：按当前屏幕实际显示宽度（电脑 940px / 手机满宽）用 html2canvas 展开成整张长图。
+  const EXPORT_W = 1400;
+  const EXPORT_PAD = 48;
+  const EXPORT_CHART_W = EXPORT_W - EXPORT_PAD * 2;
+  const EXPORT_CHART_H = 620;
+  const EXPORT_SCALE = 2;
+  const FONT_STACK = '-apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif';
+
+  function stampCN(s) {
+    const c = cnTime(s);
+    return c ? `${c.date} ${c.hm}` : "—";
+  }
+  function loadImg(src) {
+    return new Promise((res, rej) => {
+      const im = new Image();
+      im.onload = () => res(im);
+      im.onerror = () => rej(new Error("图表渲染失败"));
+      im.src = src;
+    });
+  }
+  function rr(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function wrapLines(ctx, text, maxW) {
+    const lines = []; let cur = "";
+    for (const ch of String(text)) {
+      if (cur && ctx.measureText(cur + ch).width > maxW) { lines.push(cur); cur = ch; }
+      else cur += ch;
+    }
+    if (cur) lines.push(cur);
+    return lines;
+  }
+  function downloadBlob(blob, filename) {
+    if (!blob) return;
     const a = document.createElement("a");
+    const url = URL.createObjectURL(blob);
     a.href = url; a.download = filename; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
 
-  document.getElementById("btn-export").addEventListener("click", () => {
-    const { mode } = currentSeries();
-    exportChart(charts.main, `血量膨胀_${mode.name}_${DATA.meta.dataVersion}.png`);
-  });
+  async function exportMainImage() {
+    const { mode, arr, key } = currentSeries();
+    if (!arr.length || !charts.main) return;
+    const sub = mode.subs ? subOf(mode, key) : null;
+    const el = document.getElementById("main-chart");
+    const c = charts.main;
+    const btn = document.getElementById("btn-export");
+    const prevStyle = { position: el.style.position, left: el.style.left, top: el.style.top,
+                        width: el.style.width, height: el.style.height, visibility: el.style.visibility };
+    let chartUrl = "";
+    if (btn) btn.disabled = true;
+    exportingImage = true;
+    try {
+      el.style.position = "fixed";
+      el.style.left = "-10000px";
+      el.style.top = "0";
+      el.style.width = EXPORT_CHART_W + "px";
+      el.style.height = EXPORT_CHART_H + "px";
+      el.style.visibility = "hidden";
+      c.resize({ width: EXPORT_CHART_W, height: EXPORT_CHART_H });
+      renderMainChart();           // 宽屏布局重绘（动画已关）
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      chartUrl = c.getDataURL({ type: "png", pixelRatio: EXPORT_SCALE, backgroundColor: BG });
+    } finally {
+      exportingImage = false;
+      Object.assign(el.style, prevStyle);
+      c.resize();
+      renderMainChart();           // 恢复当前视口布局
+      if (btn) btn.disabled = false;
+    }
+    const chartImg = await loadImg(chartUrl);
+    const curKey = mode.subs ? (activeSubKey || defaultSub(mode)) : mode.hpKey;
+    const legend = !mode.subs
+      ? [{ name: "总血量", color: mode.color }]
+      : groupSubs(mode, curKey).map(x => ({ name: x.name, color: x.color }));
+    const accent = (sub && sub.color) || mode.color;
+    const meta = DATA.meta || {};
+    const stamps = stampCN(meta.generatedAt);
+    const tv = [...TEST_VERSIONS].join(" / ");
+    const notes = "说明：纵轴为每期最高难度全部关卡通关所需总血量（多阶段 BOSS 按各阶段之和、贪饕条按等效伤害折算）；各期逐怪血量与构成可在网页点击数据点查看。";
+    const source = `数据来源：nanoka（hsr.nanoka.cc） · 数据包 ${meta.dataVersion || "—"} · 正式服 ${meta.liveVersion || "—"} · 更新于 ${stamps}（北京时间）` +
+      (showTest ? ` · 含测试服${tv ? " " + tv : ""}（较上一版本的变动已标注）` : " · 仅正式服");
+
+    const chartY = 178;
+    const footTop = chartY + EXPORT_CHART_H + 22;
+    const mctx = document.createElement("canvas").getContext("2d");
+    mctx.font = `500 15px ${FONT_STACK}`;
+    const noteLines = wrapLines(mctx, notes, EXPORT_W - EXPORT_PAD * 2);
+    mctx.font = `500 13.5px ${FONT_STACK}`;
+    const srcLines = wrapLines(mctx, source, EXPORT_W - EXPORT_PAD * 2);
+    const H = footTop + 12 + noteLines.length * 24 + srcLines.length * 22 + 24;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = EXPORT_W * EXPORT_SCALE;
+    canvas.height = H * EXPORT_SCALE;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(EXPORT_SCALE, EXPORT_SCALE);
+    ctx.textBaseline = "alphabetic";
+
+    ctx.fillStyle = BG; ctx.fillRect(0, 0, EXPORT_W, H);
+    // 顶部主题色条（右端渐隐）
+    const grad = ctx.createLinearGradient(0, 0, EXPORT_W, 0);
+    grad.addColorStop(0, accent);
+    grad.addColorStop(0.55, hexToRgba(accent, 0.35));
+    grad.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, EXPORT_W, 6);
+
+    // 标题 + 站点
+    ctx.font = `800 34px ${FONT_STACK}`; ctx.fillStyle = TXT;
+    ctx.fillText("终局玩法血量膨胀分析", EXPORT_PAD, 70);
+    ctx.font = `600 14px ${FONT_STACK}`; ctx.fillStyle = MUTED; ctx.textAlign = "right";
+    ctx.fillText("hsr-hp-inflation.pages.dev", EXPORT_W - EXPORT_PAD, 68);
+    ctx.textAlign = "left";
+
+    // 副标题（玩法 · 子指标）
+    ctx.font = `700 20px ${FONT_STACK}`; ctx.fillStyle = accent;
+    ctx.fillText(sub ? `${mode.name} · ${sub.name}` : mode.name, EXPORT_PAD, 108);
+
+    // 图例（多曲线时画在副标题右侧；画布外没有 DOM 图例）
+    if (legend.length > 1) {
+      let lx = EXPORT_W - EXPORT_PAD;
+      ctx.font = `600 16px ${FONT_STACK}`;
+      for (let i = legend.length - 1; i >= 0; i--) {
+        const it = legend[i];
+        const tw = ctx.measureText(it.name).width;
+        lx -= tw; ctx.fillStyle = TXT; ctx.fillText(it.name, lx, 108);
+        lx -= 26;
+        ctx.fillStyle = it.color; rr(ctx, lx, 97, 18, 5, 2.5); ctx.fill();
+        lx -= 22;
+      }
+    }
+
+    // 信息胶囊
+    let cx = EXPORT_PAD, cy = 126;
+    const chip = (text, color, bg) => {
+      ctx.font = `600 14px ${FONT_STACK}`;
+      const w = ctx.measureText(text).width + 20;
+      ctx.fillStyle = bg || "rgba(148,163,184,0.16)";
+      rr(ctx, cx, cy, w, 28, 6); ctx.fill();
+      ctx.fillStyle = color || MUTED;
+      ctx.fillText(text, cx + 10, cy + 19);
+      cx += w + 8;
+    };
+    chip(`数据包 ${meta.dataVersion || "—"}`);
+    chip(`正式服 ${meta.liveVersion || "—"}`);
+    chip(`更新于 ${stamps}（北京时间）`);
+    if (showTest) chip(`含测试服${tv ? " " + tv : ""}`, accent, hexToRgba(accent, 0.16));
+    else chip("仅正式服");
+
+    // 图表
+    ctx.drawImage(chartImg, EXPORT_PAD, chartY, EXPORT_CHART_W, EXPORT_CHART_H);
+
+    // 分隔线 + 口径说明 + 数据来源
+    ctx.strokeStyle = BORDER; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(EXPORT_PAD, footTop); ctx.lineTo(EXPORT_W - EXPORT_PAD, footTop); ctx.stroke();
+    let ty = footTop + 32;
+    ctx.font = `500 15px ${FONT_STACK}`; ctx.fillStyle = MUTED;
+    noteLines.forEach(ln => { ctx.fillText(ln, EXPORT_PAD, ty); ty += 24; });
+    ty += 2;
+    ctx.font = `500 13.5px ${FONT_STACK}`; ctx.fillStyle = DIM;
+    srcLines.forEach(ln => { ctx.fillText(ln, EXPORT_PAD, ty); ty += 22; });
+
+    await new Promise(res => canvas.toBlob(blob => {
+      downloadBlob(blob, `血量膨胀_${mode.name}${sub ? "_" + sub.name : ""}_${meta.dataVersion || ""}.png`);
+      res();
+    }, "image/png"));
+  }
+
+  // 明细导出：把弹层克隆到遮罩里展开（取消内部滚动），按当前面板宽度整张长图截取
+  async function exportDetailImage() {
+    if (!lastDetail || typeof html2canvas !== "function") return;
+    const { mode, item } = lastDetail;
+    const panel = document.querySelector(".modal-panel");
+    if (!panel) return;
+    const btn = document.getElementById("detail-export");
+    const panelW = Math.round(panel.getBoundingClientRect().width);
+    const clone = panel.cloneNode(true);
+    clone.querySelectorAll(".modal-close, #detail-export").forEach(n => n.remove());
+    const cbody = clone.querySelector(".modal-body");
+    if (cbody) { cbody.style.overflow = "visible"; cbody.style.maxHeight = "none"; cbody.style.flex = "none"; }
+    clone.style.maxHeight = "none";
+    clone.style.height = "auto";
+    clone.style.width = panelW + "px";
+    const foot = document.createElement("div");
+    foot.className = "dl-export-foot";
+    foot.textContent = `数据来源：nanoka（hsr.nanoka.cc） · 数据包 ${(DATA.meta || {}).dataVersion || "—"} · 更新于 ${stampCN((DATA.meta || {}).generatedAt)}（北京时间）` +
+      (showTest ? " · 含测试服数据" : " · 仅正式服数据");
+    clone.appendChild(foot);
+
+    const mask = document.createElement("div"); mask.className = "export-mask";
+    const tip = document.createElement("div"); tip.className = "export-tip"; tip.textContent = "正在生成高清图…";
+    const stage = document.createElement("div"); stage.className = "export-stage";
+    stage.appendChild(clone);
+    mask.appendChild(tip); mask.appendChild(stage);
+    document.body.appendChild(mask);
+    if (btn) btn.disabled = true;
+    const sx = window.scrollX, sy = window.scrollY;
+    try {
+      // 克隆里的 img 还带 loading="lazy"：在长图遮罩里屏外的图不会主动加载，
+      // 直接等 onload 会永远挂住。统一改 eager，并给 4 秒兜底（html2canvas 自己也会补加载）。
+      const imgs = [...clone.querySelectorAll("img")];
+      imgs.forEach(im => { im.removeAttribute("loading"); im.loading = "eager"; });
+      await Promise.race([
+        Promise.all(imgs.map(im => (im.complete && im.naturalWidth) ? null
+          : new Promise(res => { im.onload = im.onerror = res; }))),
+        new Promise(res => setTimeout(res, 4000)),
+      ]);
+      window.scrollTo(0, 0);
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const bg = getComputedStyle(panel).backgroundColor || BG;
+      const h = Math.ceil(clone.getBoundingClientRect().height);
+      const canvas = await html2canvas(clone, {
+        scale: 2, backgroundColor: bg, useCORS: true, allowTaint: false, logging: false,
+        width: panelW, height: h,
+        windowWidth: Math.max(document.documentElement.clientWidth, panelW),
+        scrollX: 0, scrollY: 0,
+      });
+      await new Promise(res => canvas.toBlob(blob => {
+        downloadBlob(blob, `血量明细_${mode.name}_${item.version || item.seasonId || ""}_${item.name || ""}.png`);
+        res();
+      }, "image/png"));
+    } catch (e) {
+      console.error("导出明细失败", e);
+      alert("导出失败：" + (e && e.message ? e.message : e));
+    } finally {
+      window.scrollTo(sx, sy);
+      mask.remove();
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  document.getElementById("btn-export").addEventListener("click", () => { exportMainImage(); });
+  const detailExportBtn = document.getElementById("detail-export");
+  if (detailExportBtn) detailExportBtn.addEventListener("click", () => { exportDetailImage(); });
   document.getElementById("btn-log").addEventListener("click", (e) => {
     logY = !logY; e.target.classList.toggle("active", logY); renderMainChart();
   });

@@ -30,7 +30,21 @@ import re
 import subprocess
 import sys
 import time
+from datetime import datetime, timedelta, timezone
 import requests
+
+# 数据时间统一用北京时间（UTC+8）：GitHub Actions 的 runner 是 UTC，
+# 直接用系统本地时间会让「更新于」在北京时间早上 8 点前显示成前一天
+# （2026-12-28 早上 7:44 抓到数据、页面却显示 12-27，用户以为当天没更新）。
+CST = timezone(timedelta(hours=8))
+
+
+def now_cn():
+    return datetime.now(CST)
+
+
+def stamp_iso():
+    return now_cn().strftime("%Y-%m-%dT%H:%M:%S%z")
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
 SITE = "https://hsr.nanoka.cc"
@@ -1918,7 +1932,7 @@ def write_details(details_by_mode, out_path):
     base = os.path.dirname(os.path.abspath(out_path))
     ddir = os.path.join(base, "details")
     os.makedirs(ddir, exist_ok=True)
-    stamp = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    stamp = stamp_iso()
     out = []
     for mode_key, det in details_by_mode.items():
         payload = {"mode": mode_key, "generatedAt": stamp, "versions": det}
@@ -2100,7 +2114,7 @@ def build_test_diff(result, out_path, details_by_mode=None):
     rec = next((r for r in snaps if str(r.get("package")) == cur_pkg), None)
     if rec is None:
         rec = {"package": cur_pkg, "version": cur["version"],
-               "at": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+               "at": stamp_iso()}
         snaps.append(rec)
         added = True
     else:
@@ -2183,7 +2197,7 @@ def main():
     result = {
         "meta": {
             "dataVersion": ver,
-            "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            "generatedAt": stamp_iso(),
             "source": SITE,
             # 「正式服」= 数据包号前两段（4.8.51 → 4.8）。版号本身已说明正式服客户端版本，
             # 不以 live_begin 为准（4.7 的混沌 live_begin 在 12-14，但 4.7 版本 11 月就上线了）。
@@ -2280,7 +2294,7 @@ def main():
     # 只用日期的话两轮共用同一个查询串，中午那轮的新数据会被访客的浏览器
     # 缓存挡住；精确到分后每轮都有独立缓存键，分钟位还顺带记录了实际执行
     # 时间（GitHub 排队造成的推迟一眼可见）。
-    stamp = time.strftime("%Y%m%d%H%M")
+    stamp = now_cn().strftime("%Y%m%d%H%M")
     if update_cache_buster(stamp):
         print(f"已同步 index.html 缓存串为 v={stamp}")
     else:

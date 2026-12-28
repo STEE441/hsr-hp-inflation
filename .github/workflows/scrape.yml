@@ -72,6 +72,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "No data changes, skip commit"
           else
-            git commit -m "chore: daily HP data update ($(date -u +%F))"
+            # 提交信息里的日期用北京时间（runner 是 UTC，凌晨那次会写成前一天）
+            git commit -m "chore: daily HP data update ($(TZ=Asia/Shanghai date +%F))"
             git push
           fi
