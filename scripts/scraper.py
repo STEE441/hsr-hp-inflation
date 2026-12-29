@@ -165,8 +165,9 @@ PHASE_OVERRIDE = {
     "5035012": {
         "ratios": [1.0, 1.0, 2.35],
         "phase1_scale": 1.0,
+        "force": True,   # 2026-12-29：上游 4.8.52 把三阶段写成 2.222222，实测仍是 235%，强制锁回
         "hidden_inv": {"level": 4, "phase": 2, "k": 1.0, "share": 0.98},
-        "note": "二相乐园 3 阶段，实测 1:1:2.35；第 2 条血隐藏贪饕 IV，条 = 该阶段 ×1.0，实耗 0.98",
+        "note": "二相乐园 3 阶段，实测 1:1:2.35（上游 4.8.52 改成 2.222222，force 锁回）；第 2 条血隐藏贪饕 IV，条 = 该阶段 ×1.0，实耗 0.98",
     },
     # ---- 5.0（测试服 4.8.51 数据包）：上游 PhaseList 全为 null，会把多阶段怪按单阶段算 ----
     # 以下 5 只都只有 1 条血被算进来（body = ×1）；按实测补上阶段比例后总量按 Σ比例 放大。
@@ -260,10 +261,22 @@ def detect_data_version():
     if forced:
         print(f"（HSR_PACKAGE={forced}：按指定数据包解析，仅补记快照）")
         return forced
+    # 2026-12-29：GitHub Actions 在境外，hsr.nanoka.cc/maze/ 的 SSR 页面返回内容
+    # 不再带 /hsr/<版本>/（CI 连续两次 "无法从首页解析数据版本号" 失败）。
+    # 改为先读 static.nanoka.cc 的 manifest.json（CDN 上的 JSON，稳定且全球可达），
+    # 读不到再回退解析 /maze/ 页面。
+    try:
+        manifest = fetch_json("https://static.nanoka.cc/manifest.json")
+        hsr = (manifest or {}).get("hsr") or {}
+        latest = str(hsr.get("latest") or "").strip()
+        if re.fullmatch(r"\d+\.\d+\.\d+", latest):
+            return latest
+    except Exception as e:
+        print(f"  manifest.json 解析失败（{e}），回退解析 /maze/ 页面")
     html = fetch_text(f"{SITE}/maze/")
     m = re.search(r"/hsr/([\d.]+)/", html)
     if not m:
-        raise RuntimeError("无法从首页解析数据版本号")
+        raise RuntimeError("无法解析数据版本号（manifest.json 与 /maze/ 页面均无版本号）")
     return m.group(1)
 
 
@@ -2100,14 +2113,15 @@ def build_test_diff(result, out_path, details_by_mode=None):
         for key, vals in (prev.get("values") or {}).items():
             for field in vals:
                 base_keys.append(f"{key}.{field}")
-        # 只要有任何一处变化就产出 diff；总量没变也要有（units 可能在内部此消彼长）
-        if changes or units:
-            diff = {"version": cur["version"], "from": prev.get("package"),
-                    "to": cur_pkg, "changes": changes, "units": units,
-                    "baselineKeys": base_keys}
-            if cross_version:
-                diff["crossVersion"] = True
-                diff["fromVersion"] = prev.get("version")
+        # 只要有基线就产出 diff（即使 changes / units 都为空）：
+        # 前端靠这个对象显示「较上一版 0%」——否则上游只升包号、数值没变时，
+        # 测试服改动横幅会整块消失（2026-12-29 4.8.51 → 4.8.52 踩到）。
+        diff = {"version": cur["version"], "from": prev.get("package"),
+                "to": cur_pkg, "changes": changes, "units": units,
+                "baselineKeys": base_keys}
+        if cross_version:
+            diff["crossVersion"] = True
+            diff["fromVersion"] = prev.get("version")
 
     # 本次快照：同一个数据包补全一次（早期记录没有 units，重跑时补齐；
     # 包号相同说明是同一份数据，数值不会变，刷新没有副作用）

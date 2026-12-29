@@ -387,7 +387,7 @@ h1 { font-size: 22px; font-weight: 800; letter-spacing: 0.5px; }
   box-shadow: 0 4px 16px rgba(0,0,0,.35);
 }
 .export-stage { display: flex; justify-content: center; }
-.export-stage .modal-panel { flex: none; max-height: none !important; height: auto !important; }
+.export-stage .modal-panel { flex: none; max-height: none !important; height: auto !important; border-radius: 0 !important; border: none !important; }
 .export-stage .modal-body { overflow: visible !important; max-height: none !important; flex: none !important; }
 .dl-export-foot {
   padding: 10px 18px 14px; border-top: 1px dashed var(--border);
@@ -1171,7 +1171,7 @@ footer a { color: var(--text-muted); }
 <!-- 数据文件的版本号查询串用于破除浏览器缓存：数据定期抓取更新，
      若沿用固定的 URL，访问者可能长时间看到旧数据（早期因此出现过
      「虚构/末日版本号显示成 s 开头」的假象）。每次重新抓取后请同步更新此处的日期。 -->
-<script src="data/health_data.js?v=202612281849"></script>
+<script src="data/health_data.js?v=202612291859"></script>
 <script>
 (function () {
   "use strict";
@@ -3149,7 +3149,7 @@ footer a { color: var(--text-muted); }
     const stamps = stampCN(meta.generatedAt);
     const tv = [...TEST_VERSIONS].join(" / ");
     const notes = "说明：纵轴为每期最高难度全部关卡通关所需总血量（多阶段 BOSS 按各阶段之和、贪饕条按等效伤害折算）；各期逐怪血量与构成可在网页点击数据点查看。";
-    const source = `数据来源：nanoka（hsr.nanoka.cc） · 数据包 ${meta.dataVersion || "—"} · 正式服 ${meta.liveVersion || "—"} · 更新于 ${stamps}（北京时间）` +
+    const source = `数据来源：nanoka · 数据包 ${meta.dataVersion || "—"} · 正式服 ${meta.liveVersion || "—"} · 更新于 ${stamps}（北京时间）` +
       (showTest ? ` · 含测试服${tv ? " " + tv : ""}（较上一版本的变动已标注）` : " · 仅正式服");
 
     const chartY = 178;
@@ -3176,12 +3176,9 @@ footer a { color: var(--text-muted); }
     grad.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = grad; ctx.fillRect(0, 0, EXPORT_W, 6);
 
-    // 标题 + 站点
+    // 标题（不再印站点地址：导出图外传时不暴露本站 URL）
     ctx.font = `800 34px ${FONT_STACK}`; ctx.fillStyle = TXT;
     ctx.fillText("终局玩法血量膨胀分析", EXPORT_PAD, 70);
-    ctx.font = `600 14px ${FONT_STACK}`; ctx.fillStyle = MUTED; ctx.textAlign = "right";
-    ctx.fillText("hsr-hp-inflation.pages.dev", EXPORT_W - EXPORT_PAD, 68);
-    ctx.textAlign = "left";
 
     // 副标题（玩法 · 子指标）
     ctx.font = `700 20px ${FONT_STACK}`; ctx.fillStyle = accent;
@@ -3252,9 +3249,12 @@ footer a { color: var(--text-muted); }
     clone.style.maxHeight = "none";
     clone.style.height = "auto";
     clone.style.width = panelW + "px";
+    // 导出图四角不要圆角弧线：取消圆角与描边，背景铺满整张矩形
+    clone.style.borderRadius = "0";
+    clone.style.border = "none";
     const foot = document.createElement("div");
     foot.className = "dl-export-foot";
-    foot.textContent = `数据来源：nanoka（hsr.nanoka.cc） · 数据包 ${(DATA.meta || {}).dataVersion || "—"} · 更新于 ${stampCN((DATA.meta || {}).generatedAt)}（北京时间）` +
+    foot.textContent = `数据来源：nanoka · 数据包 ${(DATA.meta || {}).dataVersion || "—"} · 更新于 ${stampCN((DATA.meta || {}).generatedAt)}（北京时间）` +
       (showTest ? " · 含测试服数据" : " · 仅正式服数据");
     clone.appendChild(foot);
 
