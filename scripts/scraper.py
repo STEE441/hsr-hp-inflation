@@ -772,7 +772,15 @@ def fetch_chaos_memory(ver, tables, live_versions, details=None):
             "lanesHp": [round(x) for x in lanes_hp],
         })
         if details is not None:
-            details[season_id] = {"name": clean_text(name), "total": round(total_hp), "lanes": lanes_detail}
+            # 当期 Buff：normal 列表里 12 层描述相同，取最高层（其十二）的 name + desc
+            buff = None
+            if top.get("desc"):
+                bp = top.get("param")
+                bparams = bp if isinstance(bp, list) else ([bp] if bp is not None else [])
+                buff = {"name": clean_text(top.get("name") or ""),
+                        "desc": format_tag_desc(top.get("desc") or "", bparams)}
+            details[season_id] = {"name": clean_text(name), "total": round(total_hp),
+                                  "buff": buff, "lanes": lanes_detail}
 
     data.sort(key=lambda x: version_sort_key(x["version"]))
     return data
@@ -885,13 +893,19 @@ def fetch_apocalyptic_shadow(ver, tables, details=None):
 
         lanes_hp = []
         lanes_detail = [] if details is not None else None
+
+        def _lane_effects(idx):
+            """每关对应的三个赛季效果：buff_list1 / buff_list2 / buff_list3"""
+            return _effect_list(detail.get(f"buff_list{idx}"))
+
         for key in ("event_id_list1", "event_id_list2"):
             for event in top.get(key, []):
                 wd = [] if details is not None else None
                 hp = event_total_hp(event, tables, is_infinite=False, detail=wd)
                 lanes_hp.append(hp)
                 if lanes_detail is not None:
-                    lanes_detail.append({"label": f"第 {len(lanes_hp)} 路", "hp": round(hp), "waves": wd})
+                    lanes_detail.append({"label": f"第 {len(lanes_hp)} 路", "hp": round(hp), "waves": wd,
+                                         "effects": _lane_effects(len(lanes_hp))})
 
         star_elem = star[0] if star else None
         if star_elem:
@@ -900,7 +914,8 @@ def fetch_apocalyptic_shadow(ver, tables, details=None):
                 hp = event_total_hp(event, tables, is_infinite=False, detail=wd)
                 lanes_hp.append(hp)
                 if lanes_detail is not None:
-                    lanes_detail.append({"label": f"第 {len(lanes_hp)} 路（星启）", "hp": round(hp), "waves": wd})
+                    lanes_detail.append({"label": f"第 {len(lanes_hp)} 路（星启）", "hp": round(hp), "waves": wd,
+                                         "effects": _lane_effects(len(lanes_hp))})
 
         total_hp = sum(lanes_hp)
         data.append({
@@ -912,9 +927,17 @@ def fetch_apocalyptic_shadow(ver, tables, details=None):
             "lanesHp": [round(x) for x in lanes_hp],
         })
         if details is not None:
+            bs = detail.get("buff") or {}
+            season_buff = None
+            if bs.get("name"):
+                bp = bs.get("param")
+                bparams = bp if isinstance(bp, list) else ([bp] if bp is not None else [])
+                season_buff = {"name": clean_text(bs.get("name") or ""),
+                               "desc": format_tag_desc(bs.get("desc") or "", bparams)}
             details[season_id] = {
                 "name": clean_text(info.get("zh") or ""),
                 "total": round(total_hp),
+                "buff": season_buff,
                 "lanes": lanes_detail,
             }
 
@@ -1590,6 +1613,8 @@ def fetch_divergent_arbitration(ver, tables, live_versions, details=None):
             "kingAbyss": round(king_abyss),
         })
         if details is not None:
+            # 王棋 / 绝境王棋 共用的三个赛季效果（boss_config.buff_list）
+            season_effects = _effect_list((detail.get("boss_config") or {}).get("buff_list"))
             details[season_id] = {
                 "name": peak_season_name(season_id, peak_map, detail),
                 "total": round(knights + king + king_abyss),
@@ -1597,10 +1622,12 @@ def fetch_divergent_arbitration(ver, tables, live_versions, details=None):
                     {"key": "knights", "label": "三骑士", "hp": round(knights), "units": knight_units},
                     {"key": "king", "label": "王棋", "hp": round(king),
                      "units": [{"label": "王棋", "hp": round(king), "waves": king_waves,
-                                "debuffs": tag_debuffs(detail.get("boss_level"))}]},
+                                "debuffs": tag_debuffs(detail.get("boss_level")),
+                                "effects": season_effects}]},
                     {"key": "kingAbyss", "label": "绝境王棋", "hp": round(king_abyss),
                      "units": [{"label": "绝境王棋", "hp": round(king_abyss), "waves": abyss_waves,
-                                "debuffs": tag_debuffs(detail.get("boss_config"))}]},
+                                "debuffs": tag_debuffs(detail.get("boss_config")),
+                                "effects": season_effects}]},
                 ],
             }
 

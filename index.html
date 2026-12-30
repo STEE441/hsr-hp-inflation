@@ -654,6 +654,36 @@ table.dl-table {
 /* 我见奇旅的减益统一用警示橙红：三个试炼主题色各不相同（粉/紫/青），不统一会和绿色增益混 */
 #detail-body.ody .db-n:not(.db-buff) { color: var(--warn); background: rgba(244, 81, 30, 0.12); }
 
+/* 当期 Buff / 赛季效果（混沌·末日当期 buff、末日每路三个赛季效果、王棋/绝境三个赛季效果） */
+.dl-season {
+  margin: 9px 0 10px; padding: 10px 12px;
+  border: 1px solid var(--border-strong); border-radius: 10px;
+  background: var(--dl-accent-faint, rgba(148, 163, 184, 0.05));
+}
+.dl-season-title {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 12px; font-weight: 800; letter-spacing: .3px;
+  color: var(--dl-accent, var(--accent)); margin-bottom: 6px;
+}
+.dl-season-title::before {
+  content: ""; width: 3px; height: 12px; border-radius: 2px;
+  background: var(--dl-accent, var(--accent));
+}
+.dl-season-list {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 10px; row-gap: 6px; align-items: baseline;
+}
+.dl-season .db-n { white-space: normal; }   /* 效果名较长时允许换行，别把描述挤没 */
+
+/* 末日幻影：每关单 BOSS，宽屏右侧放三个赛季效果；面板不够宽自动变上下 */
+.dl-lane-split { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: flex-start; }
+.dl-lane-main { flex: 1 1 420px; min-width: 0; }
+.dl-lane-side { flex: 0 1 290px; min-width: 230px; max-width: 100%; }
+.dl-lane-side .dl-season { margin: 9px 0 10px; }
+@media (max-width: 700px) {
+  .dl-lane-side { flex: 1 1 100%; }
+}
+
 /* 挑战目标 / 基础目标：名称用中性胶囊，内容与正文同色 */
 .dl-targets {
   display: grid; grid-template-columns: max-content minmax(0, 1fr);
@@ -1171,7 +1201,7 @@ footer a { color: var(--text-muted); }
 <!-- 数据文件的版本号查询串用于破除浏览器缓存：数据定期抓取更新，
      若沿用固定的 URL，访问者可能长时间看到旧数据（早期因此出现过
      「虚构/末日版本号显示成 s 开头」的假象）。每次重新抓取后请同步更新此处的日期。 -->
-<script src="data/health_data.js?v=202612291859"></script>
+<script src="data/health_data.js?v=202612301804"></script>
 <script>
 (function () {
   "use strict";
@@ -2811,6 +2841,24 @@ footer a { color: var(--text-muted); }
     ).join("") + `</div>`;
   }
 
+  // 当期 Buff / 赛季效果：统一渲染成「标题 + 名称/描述两列」
+  function seasonBox(items, title, cls) {
+    const list = (items || []).filter(x => x && x.name);
+    if (!list.length) return "";
+    return `<div class="dl-season${cls ? " " + cls : ""}">` +
+      `<div class="dl-season-title">${title || "赛季效果"}</div>` +
+      `<div class="dl-season-list">` +
+      list.map(x => `<span class="db-n db-buff">${x.name}</span><span class="db-d">${hlNums(x.desc || "")}</span>`).join("") +
+      `</div></div>`;
+  }
+  function topBuffBox(buff, title) {
+    if (!buff || !buff.name) return "";
+    return `<div class="dl-season dl-topbuff">` +
+      `<div class="dl-season-title">${title || "当期 Buff"}</div>` +
+      `<div class="dl-season-list"><span class="db-n db-buff">${buff.name}</span>` +
+      `<span class="db-d">${hlNums(buff.desc || "")}</span></div></div>`;
+  }
+
   // 我见奇旅 · 挑战目标（基础目标 / 挑战目标）
   function targetBlock(unit) {
     const list = unit.targets || [];
@@ -2973,9 +3021,12 @@ footer a { color: var(--text-muted); }
 
     // 我见奇旅：本期规则（禁用属性/命途、不受限制/试用/增益角色）放在最上面，整期共用
     const rulesHtml = (mode.key === "odyssey" && d.rules) ? odysseyRulesHtml(d.rules) : "";
+    // 混沌回忆 / 末日幻影：当期 Buff（放在最上面）
+    const topBuff = (mode.key === "chaosMemory" || mode.key === "apocalypticShadow")
+      ? topBuffBox(d.buff, "当期 Buff") : "";
     body.classList.toggle("ody", mode.key === "odyssey");
 
-    body.innerHTML = diffHtml + rulesHtml + groups.map(g => {
+    body.innerHTML = diffHtml + topBuff + rulesHtml + groups.map(g => {
       const units = g.units || [];
       const multi = units.length > 1;   // 三骑士：组是集合，里面还有骑士 1/2/3
 
@@ -2983,9 +3034,22 @@ footer a { color: var(--text-muted); }
       // 这一组本身就是一条路或一个关卡，直接做一级色带——和「骑士 1」用完全相同的样式。
       if (!multi) {
         const u = units[0] || g;
+        const eff = u.effects || [];
+        const head = `<div class="dl-group-head">${g.label}<span class="pct">${fmt(g.hp)}${hideShare ? "" : `<small>占本期 ${pctOf(g.hp, total)}</small>`}</span></div>`;
+        // 末日幻影：每关单 BOSS，宽屏时三个赛季效果放右侧（面板窄时自动换到下方）
+        if (mode.key === "apocalypticShadow" && eff.length) {
+          return `<div class="dl-group">
+            ${head}
+            <div class="dl-lane-split">
+              <div class="dl-lane-main">${debuffBlock(u)}${targetBlock(u)}${waveTable(u, g.hp, "占本组", (wi, mi) => uDiff(g.__gi, 0, wi, mi))}</div>
+              <div class="dl-lane-side">${seasonBox(eff, "赛季效果")}</div>
+            </div>
+          </div>`;
+        }
+        // 异相仲裁 王棋 / 绝境王棋：三个赛季效果放在关卡 debuff 与怪物信息之间
         return `<div class="dl-group">
-          <div class="dl-group-head">${g.label}<span class="pct">${fmt(g.hp)}${hideShare ? "" : `<small>占本期 ${pctOf(g.hp, total)}</small>`}</span></div>
-          ${debuffBlock(u)}${targetBlock(u)}
+          ${head}
+          ${debuffBlock(u)}${targetBlock(u)}${seasonBox(eff, "赛季效果")}
           ${waveTable(u, g.hp, "占本组", (wi, mi) => uDiff(g.__gi, 0, wi, mi))}
         </div>`;
       }
@@ -3234,6 +3298,51 @@ footer a { color: var(--text-muted); }
     }, "image/png"));
   }
 
+  // html2canvas 不支持 object-fit / object-position：把每张图按 cover/contain 先裁好
+  // 画进等尺寸 canvas 再替换 <img>，否则怪物立绘会被硬拉成 88×112（视觉上变窄）。
+  async function materializeImages(root, scale) {
+    const imgs = [...root.querySelectorAll("img")];
+    for (const im of imgs) {
+      if (!im.complete || !im.naturalWidth) continue;
+      const r = im.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      const cs = getComputedStyle(im);
+      const bl = parseFloat(cs.borderLeftWidth) || 0, br = parseFloat(cs.borderRightWidth) || 0;
+      const bt = parseFloat(cs.borderTopWidth) || 0, bb = parseFloat(cs.borderBottomWidth) || 0;
+      const cw = Math.max(1, r.width - bl - br), ch = Math.max(1, r.height - bt - bb);
+      const fit = cs.objectFit || "fill";
+      const posRaw = (cs.objectPosition || "50% 50%").split(" ");
+      const posPct = v => {
+        const t = String(v || "50%");
+        if (t.endsWith("%")) return parseFloat(t) / 100;
+        if (t.endsWith("px")) return 0.5;   // 像素定位少见，退回居中
+        return 0.5;
+      };
+      const px = isNaN(posPct(posRaw[0])) ? 0.5 : posPct(posRaw[0]);
+      const py = isNaN(posPct(posRaw[1] || "50%")) ? 0.5 : posPct(posRaw[1] || "50%");
+      const iw = im.naturalWidth, ih = im.naturalHeight;
+      const cv = document.createElement("canvas");
+      cv.width = Math.max(1, Math.round(cw * scale));
+      cv.height = Math.max(1, Math.round(ch * scale));
+      const ctx = cv.getContext("2d");
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      if (fit === "cover" || fit === "contain") {
+        const k = fit === "cover" ? Math.max(cw / iw, ch / ih) : Math.min(cw / iw, ch / ih);
+        const dw = iw * k, dh = ih * k;
+        const ox = (cw - dw) * px, oy = (ch - dh) * py;
+        ctx.drawImage(im, 0, 0, iw, ih, ox * scale, oy * scale, dw * scale, dh * scale);
+      } else {
+        ctx.drawImage(im, 0, 0, cv.width, cv.height);
+      }
+      cv.className = im.className;
+      cv.style.cssText = im.style.cssText;
+      cv.style.width = r.width + "px";
+      cv.style.height = r.height + "px";
+      im.replaceWith(cv);
+    }
+  }
+
   // 明细导出：把弹层克隆到遮罩里展开（取消内部滚动），按当前面板宽度整张长图截取
   async function exportDetailImage() {
     if (!lastDetail || typeof html2canvas !== "function") return;
@@ -3280,8 +3389,15 @@ footer a { color: var(--text-muted); }
       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       const bg = getComputedStyle(panel).backgroundColor || BG;
       const h = Math.ceil(clone.getBoundingClientRect().height);
+      // 清晰度：手机长图会被放大到屏幕物理宽度，2x 会发虚 → 默认 3x；
+      // 受 canvas 上限约束（最大边 32000px、面积 64M 像素）自动降档。
+      let scale = 3;
+      scale = Math.min(scale, 32000 / Math.max(1, h), Math.sqrt(64e6 / Math.max(1, panelW * h)));
+      scale = Math.max(1.5, Math.round(scale * 100) / 100);
+      await materializeImages(clone, scale);
+      await new Promise(r => requestAnimationFrame(r));
       const canvas = await html2canvas(clone, {
-        scale: 2, backgroundColor: bg, useCORS: true, allowTaint: false, logging: false,
+        scale, backgroundColor: bg, useCORS: true, allowTaint: false, logging: false,
         width: panelW, height: h,
         windowWidth: Math.max(document.documentElement.clientWidth, panelW),
         scrollX: 0, scrollY: 0,
