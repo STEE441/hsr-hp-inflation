@@ -675,14 +675,21 @@ table.dl-table {
 }
 .dl-season .db-n { white-space: normal; }   /* 效果名较长时允许换行，别把描述挤没 */
 
-/* 末日幻影：每关单 BOSS，宽屏右侧放三个赛季效果；面板不够宽自动变上下 */
-.dl-lane-split { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: flex-start; }
-.dl-lane-main { flex: 1 1 420px; min-width: 0; }
-.dl-lane-side { flex: 0 1 290px; min-width: 230px; max-width: 100%; }
-.dl-lane-side .dl-season { margin: 9px 0 10px; }
-@media (max-width: 700px) {
-  .dl-lane-side { flex: 1 1 100%; }
+/* 末日幻影：每关单 BOSS。波次标题行保持整行在上；下面怪物卡片与右侧三个赛季效果并排，
+   同一水平高度（顶部对齐、等高拉伸），左右按 2:1 铺满整行；面板不够宽自动上下排、各自铺满 */
+.dl-lane-split {
+  display: flex; flex-wrap: wrap; gap: 9px 14px; align-items: stretch;
+  padding-top: 9px;
 }
+.dl-lane-main { flex: 2 1 420px; min-width: 0; display: flex; }
+.dl-lane-main > .mn-list {
+  flex: 1; min-width: 0; padding: 0 0 3px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.dl-lane-side { flex: 1 1 250px; min-width: 230px; max-width: 100%; display: flex; padding-bottom: 3px; }
+.dl-lane-side .dl-season { flex: 1; margin: 0; display: flex; flex-direction: column; }
+/* 右侧框被拉到和怪物卡片一样高时，三条效果在框内均匀铺开，底部不留一大块空白 */
+.dl-lane-side .dl-season-list { flex: 1; align-content: space-between; }
 
 /* 挑战目标 / 基础目标：名称用中性胶囊，内容与正文同色 */
 .dl-targets {
@@ -2916,13 +2923,19 @@ footer a { color: var(--text-muted); }
     </div>`;
   }
 
-  function waveTable(unit, unitTotal, scopeLabel, difOf) {
+  function waveTable(unit, unitTotal, scopeLabel, difOf, sideHtml) {
     const scope = scopeLabel || "占本组";
     const waves = unit.waves || [];
     if (!waves.length) {
       return `<div class="dl-wave"><div class="dl-wave-head"><span class="lbl">该组暂无敌人数据</span></div></div>`;
     }
-    return waves.map((w, i) => `
+    return waves.map((w, i) => {
+      const list = `<div class="mn-list${(w.monsters || []).length === 1 ? " one" : ""}" data-n="${(w.monsters || []).length || 1}" style="--mn-n:${(w.monsters || []).length || 1}">${(w.monsters || []).map((m, mi) => monsterRow(m, w.hp, difOf ? difOf(i, mi) : null)).join("")}</div>`;
+      // sideHtml：波次标题整行留在上面，怪物卡片与右侧信息框（赛季效果）并排等高
+      const body = sideHtml
+        ? `<div class="dl-lane-split"><div class="dl-lane-main">${list}</div><div class="dl-lane-side">${sideHtml}</div></div>`
+        : list;
+      return `
       <div class="dl-wave">
         <div class="dl-wave-head">
           <span class="lbl" title="${w.label}">波次 ${i + 1}</span>
@@ -2931,8 +2944,9 @@ footer a { color: var(--text-muted); }
           <span class="pct">${scope} ${pctOf(w.hp, unitTotal)}</span>
         </div>
         ${waveRuleNote(w)}
-        <div class="mn-list${(w.monsters || []).length === 1 ? " one" : ""}" data-n="${(w.monsters || []).length || 1}" style="--mn-n:${(w.monsters || []).length || 1}">${(w.monsters || []).map((m, mi) => monsterRow(m, w.hp, difOf ? difOf(i, mi) : null)).join("")}</div>
-      </div>`).join("");
+        ${body}
+      </div>`;
+    }).join("");
   }
 
   // 最近一次打开的明细参数：右上角「测试服改动」开关切换后要原地重绘
@@ -3036,14 +3050,21 @@ footer a { color: var(--text-muted); }
         const u = units[0] || g;
         const eff = u.effects || [];
         const head = `<div class="dl-group-head">${g.label}<span class="pct">${fmt(g.hp)}${hideShare ? "" : `<small>占本期 ${pctOf(g.hp, total)}</small>`}</span></div>`;
-        // 末日幻影：每关单 BOSS，宽屏时三个赛季效果放右侧（面板窄时自动换到下方）
+        // 末日幻影：每关单 BOSS，波次标题整行在上，怪物卡片与右侧赛季效果并排等高（窄面板自动上下）
         if (mode.key === "apocalypticShadow" && eff.length) {
+          const diffOf = (wi, mi) => uDiff(g.__gi, 0, wi, mi);
+          const box = seasonBox(eff, "赛季效果");
+          if ((u.waves || []).length === 1) {
+            return `<div class="dl-group">
+              ${head}
+              ${debuffBlock(u)}${targetBlock(u)}
+              ${waveTable(u, g.hp, "占本组", diffOf, box)}
+            </div>`;
+          }
           return `<div class="dl-group">
             ${head}
-            <div class="dl-lane-split">
-              <div class="dl-lane-main">${debuffBlock(u)}${targetBlock(u)}${waveTable(u, g.hp, "占本组", (wi, mi) => uDiff(g.__gi, 0, wi, mi))}</div>
-              <div class="dl-lane-side">${seasonBox(eff, "赛季效果")}</div>
-            </div>
+            ${debuffBlock(u)}${targetBlock(u)}${box}
+            ${waveTable(u, g.hp, "占本组", diffOf)}
           </div>`;
         }
         // 异相仲裁 王棋 / 绝境王棋：三个赛季效果放在关卡 debuff 与怪物信息之间
